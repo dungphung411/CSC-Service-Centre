@@ -56,3 +56,8 @@ Cài gói trên máy có quyền truy cập registry và tạo lockfile. Chạy 
 - Chuyển login và Monitoring từ preset pilot sang dev/build mặc định. Tách giao diện mẫu sang npm run dev:demo. Thay URL API nội bộ cho workspace, giữ nguyên bảng PostgreSQL. Người dùng đăng nhập lại sau khi cập nhật.
 - Thêm cấu hình nhiều tenant Zabbix trong .env với endpoint, host group và token phía backend theo tenant. Giữ tương thích cấu hình một tenant cũ khi không khai báo danh sách mới. Thêm hướng dẫn docs/DEV_SETUP.md.
 - Kết quả: build, lint, 7/7 unit test và 7/7 kịch bản Playwright đạt. Hai kịch bản workspace dùng API mô phỏng. Python và Docker vẫn thiếu trong môi trường thực thi, nên chưa chạy pytest/backend Compose hay kiểm tra Zabbix thật. Build còn cảnh báo kích thước một chunk.
+
+## 11/12/2026 · Mở dev qua IP server
+
+- Vite và Compose đọc `CSC_WEB_BIND_HOST` để bind web. Xác thực backend cho phép một origin HTTP trên IPv4 riêng khi bật `CSC_DEV_ALLOW_LAN_HTTP=1`. Hướng dẫn cấu hình nằm trong [DEV_SETUP.md](DEV_SETUP.md#truy-cập-dev-qua-ip-server).
+- Lint, build và 7/7 unit test frontend đạt. Vite phục vụ HTML qua IP ngoài loopback ở cổng 5173, đồng thời proxy giữ đúng Origin khi chuyển request tới API mô phỏng. Chưa chạy pytest hoặc kiểm tra Compose và đăng nhập trên server.

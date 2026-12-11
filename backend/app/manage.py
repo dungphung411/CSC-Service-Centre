@@ -45,9 +45,9 @@ def main():
             "SELECT 1 FROM pilot_tenants WHERE slug = %s", (args.tenant,)
         ).fetchone():
             raise SystemExit("Create the tenant first.")
-    password = getpass("Password (12–128 characters): ")
-    if not 12 <= len(password) <= 128 or password != getpass("Repeat password: "):
-        raise SystemExit("Passwords must match and be 12–128 characters.")
+    password = getpass("Password (8–128 characters): ")
+    if not 8 <= len(password) <= 128 or password != getpass("Repeat password: "):
+        raise SystemExit("Passwords must match and be 8–128 characters.")
     with connect() as db:
         created = db.execute(
             """INSERT INTO pilot_users (email, password_hash, role, tenant_slug)

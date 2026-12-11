@@ -1,5 +1,6 @@
 import os
 from contextlib import asynccontextmanager
+from ipaddress import IPv4Address, IPv4Network
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -10,6 +11,10 @@ from redis import Redis
 
 from .workspace_api import app_origin, router as workspace_router
 from .workspace_db import initialize as initialize_workspace
+
+PRIVATE_LAN_NETWORKS = tuple(
+    IPv4Network(network) for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+)
 
 
 class Health(BaseModel):
@@ -23,6 +28,18 @@ class ApplicationInfo(BaseModel):
     mode: Literal["development"] = "development"
 
 
+def allows_http_origin(hostname: str) -> bool:
+    if hostname in {"localhost", "127.0.0.1", "::1"}:
+        return True
+    if os.getenv("CSC_DEV_ALLOW_LAN_HTTP") != "1":
+        return False
+    try:
+        address = IPv4Address(hostname)
+    except ValueError:
+        return False
+    return any(address in network for network in PRIVATE_LAN_NETWORKS)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     if os.getenv("CSC_ENV", "development") != "development":
@@ -32,10 +49,11 @@ async def lifespan(_app: FastAPI):
     if (not parsed.hostname or origin != parsed.scheme + "://" + parsed.netloc
             or parsed.username or parsed.password
             or parsed.scheme not in {"http", "https"}
-            or (parsed.scheme == "http" and parsed.hostname not in {
-                "localhost", "127.0.0.1", "::1"
-            })):
-        raise RuntimeError("Set CSC_APP_ORIGIN to an HTTPS origin or an HTTP loopback origin.")
+            or (parsed.scheme == "http" and not allows_http_origin(parsed.hostname))):
+        raise RuntimeError(
+            "Set CSC_APP_ORIGIN to an HTTPS or HTTP loopback origin. "
+            "For private IPv4 HTTP in development, set CSC_DEV_ALLOW_LAN_HTTP=1."
+        )
     initialize_workspace()
     yield
 

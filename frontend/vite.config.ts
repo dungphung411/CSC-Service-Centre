@@ -9,6 +9,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), tailwindcss()],
     server: {
+      host: rootEnv.CSC_WEB_BIND_HOST || '127.0.0.1',
       port: Number(rootEnv.CSC_WEB_PORT || 5173),
       strictPort: true,
       proxy: { '/health': target, '/api': target },

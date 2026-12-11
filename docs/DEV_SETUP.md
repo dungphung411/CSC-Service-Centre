@@ -18,7 +18,7 @@ CSC_ZABBIX_ALLOW_HTTP=0
 
 - Mỗi tenant được duyệt một kết nối Zabbix. Thêm tenant bằng cách thêm mục vào `CSC_ZABBIX_TARGETS` và token tương ứng trong `CSC_ZABBIX_TOKENS`. Dùng group riêng cho từng khách và cấp token chỉ đọc đúng phạm vi. Token ở backend.
 - Địa chỉ URL phải truy cập được từ container API. Giữ đầy đủ đường dẫn tới `api_jsonrpc.php`. HTTPS xác minh chứng chỉ. Với Zabbix dùng HTTP trong mạng thử nghiệm riêng, chỉ bật `CSC_ZABBIX_ALLOW_HTTP=1` khi endpoint là IPv4 riêng và đã chấp nhận dùng HTTP.
-- `CSC_APP_ORIGIN` phải khớp URL frontend anh mở, gồm giao thức, host và cổng. Dev qua HTTP giới hạn origin loopback. Dùng HTTPS khi truy cập qua mạng.
+- `CSC_APP_ORIGIN` phải khớp URL frontend anh mở, gồm giao thức, host và cổng.
 - Nếu đã có dữ liệu từ bản pilot trước, giữ database hiện tại và đăng nhập lại. Các biến cấu hình Zabbix một tenant đời trước vẫn được đọc nếu chưa thiết lập `CSC_ZABBIX_TARGETS`. Dev hiện dùng `.env` ở thư mục gốc.
 
 ## 2. Chạy API và tạo tài khoản
@@ -40,6 +40,21 @@ Thay `customer-a` bằng slug trong cấu hình. Hai lệnh thêm tài khoản y
 cd D:\Project\CSC-Service-Centre\frontend
 npm run dev
 ```
+
+### Truy cập dev qua IP server
+
+Nếu chạy trong LAN thử nghiệm, thêm hoặc sửa các dòng dưới đây trong `.env` ở thư mục gốc. Thay `192.168.10.20` bằng IPv4 riêng thực tế của server.
+
+```dotenv
+CSC_WEB_BIND_HOST=192.168.10.20
+CSC_WEB_PORT=5173
+CSC_APP_ORIGIN=http://192.168.10.20:5173
+CSC_DEV_ALLOW_LAN_HTTP=1
+```
+
+Chạy lại `docker compose up -d --build api` và khởi động lại Vite. Nếu chạy cả web bằng Compose, dùng `docker compose up -d --build`. Mở `http://<IP-server>:5173` rồi chọn portal. Cổng API vẫn ở loopback. Chỉ dùng HTTP trong LAN dev tin cậy vì thông tin đăng nhập và cookie phiên truyền không mã hóa. Dùng HTTPS nếu truy cập qua mạng khác.
+
+### Thử đăng nhập và Monitoring
 
 1. Mở [CSC Service Login](http://localhost:5173/#/login/service). Trong Monitoring chọn tenant, nhập URL và group ID đã duyệt rồi bấm **Test Connection → Save Connection**.
 2. Chọn host và metric số để xem đồ thị. Portal tự làm mới dữ liệu host và lịch sử mỗi 60 giây khi tab đang mở. Có thể bấm **Refresh** để cập nhật ngay.

@@ -3,7 +3,7 @@ services:
   web:
     build: ./frontend
     ports:
-      - "127.0.0.1:${CSC_WEB_PORT:-5173}:8080"
+      - "${CSC_WEB_BIND_HOST:-127.0.0.1}:${CSC_WEB_PORT:-5173}:8080"
     depends_on:
       api:
         condition: service_healthy
@@ -15,6 +15,7 @@ services:
     environment:
       CSC_ENV: development
       CSC_APP_ORIGIN: ${CSC_APP_ORIGIN:-}
+      CSC_DEV_ALLOW_LAN_HTTP: ${CSC_DEV_ALLOW_LAN_HTTP:-0}
       CSC_ZABBIX_TARGETS: ${CSC_ZABBIX_TARGETS:-}
       CSC_ZABBIX_TOKENS: ${CSC_ZABBIX_TOKENS:-}
       CSC_PILOT_ORIGIN: ${CSC_PILOT_ORIGIN:-}

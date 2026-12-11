@@ -31,3 +31,23 @@ def test_production_startup_rejected(monkeypatch):
     monkeypatch.setattr(main, "initialize_workspace", lambda: None)
     with pytest.raises(RuntimeError, match="CSC workspace currently requires"), TestClient(main.app):
         pass
+
+
+@pytest.mark.parametrize(("origin", "allow_lan", "accepted"), [
+    ("http://192.168.10.20:5173", "1", True),
+    ("http://192.168.10.20:5173", "0", False),
+    ("http://8.8.8.8:5173", "1", False),
+    ("http://dev.example.test:5173", "1", False),
+    ("https://dev.example.test", "0", True),
+])
+def test_dev_origin_policy(monkeypatch, origin, allow_lan, accepted):
+    monkeypatch.setenv("CSC_ENV", "development")
+    monkeypatch.setenv("CSC_APP_ORIGIN", origin)
+    monkeypatch.setenv("CSC_DEV_ALLOW_LAN_HTTP", allow_lan)
+    monkeypatch.setattr(main, "initialize_workspace", lambda: None)
+    if accepted:
+        with TestClient(main.app) as client:
+            assert client.get("/health/live").status_code == 200
+    else:
+        with pytest.raises(RuntimeError, match="Set CSC_APP_ORIGIN"), TestClient(main.app):
+            pass
