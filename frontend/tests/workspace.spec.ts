@@ -6,8 +6,8 @@ const item = { id: '30', name: 'CPU utilization', key: 'system.cpu.util', units:
 
 test('service signs in, tests and saves a connection, and opens live metric history', async ({ page }) => {
   let saved = false
-  await page.route('**/api/v1/pilot/**', async route => {
-    const path = new URL(route.request().url()).pathname.slice('/api/v1/pilot'.length)
+  await page.route('**/api/v1/workspace/**', async route => {
+    const path = new URL(route.request().url()).pathname.slice('/api/v1/workspace'.length)
     if (path === '/session') return route.fulfill({ status: 401 })
     if (path === '/login') {
       expect(route.request().postDataJSON().portal).toBe('service')
@@ -28,7 +28,7 @@ test('service signs in, tests and saves a connection, and opens live metric hist
     })
     await route.fulfill({ status: 404 })
   })
-  await page.goto('/?workspace=pilot#/login/service')
+  await page.goto('/')
   await expect(page.getByRole('heading', { name: 'CSC Service Login' })).toBeVisible()
   await page.getByLabel('Email address').fill('service@example.test')
   await page.getByLabel('Password').fill('example-password')
@@ -44,8 +44,8 @@ test('service signs in, tests and saves a connection, and opens live metric hist
 
 test('customer portal reads only the tenant from its session', async ({ page }) => {
   const paths: string[] = []
-  await page.route('**/api/v1/pilot/**', async route => {
-    const path = new URL(route.request().url()).pathname.slice('/api/v1/pilot'.length)
+  await page.route('**/api/v1/workspace/**', async route => {
+    const path = new URL(route.request().url()).pathname.slice('/api/v1/workspace'.length)
     paths.push(path)
     if (path === '/session') return route.fulfill({ status: 401 })
     if (path === '/login') {
@@ -56,7 +56,7 @@ test('customer portal reads only the tenant from its session', async ({ page }) 
     if (path.endsWith('/items')) return route.fulfill({ json: { items: [], limited: false } })
     await route.fulfill({ status: 404 })
   })
-  await page.goto('/?workspace=pilot#/login/customer')
+  await page.goto('/#/login/customer')
   await expect(page.getByRole('heading', { name: 'Customer Login' })).toBeVisible()
   await page.getByLabel('Email address').fill('customer@example.test')
   await page.getByLabel('Password').fill('example-password')

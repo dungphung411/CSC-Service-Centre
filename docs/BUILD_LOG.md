@@ -50,3 +50,9 @@ Cài gói trên máy có quyền truy cập registry và tạo lockfile. Chạy 
 - Frontend thêm hai trang login và Monitoring test/lưu kết nối, danh sách host, metric và đồ thị lịch sử. Compose có cấu hình pilot. Hướng dẫn nằm trong `docs/PILOT_SETUP.md`.
 - Đã chạy: lint và build frontend đạt, 7/7 unit test đạt. Playwright báo thành công 7/7 kịch bản, gồm 2 kịch bản pilot với API mô phỏng. Parse Compose YAML đạt. Build có cảnh báo kích thước bundle.
 - Còn xác minh backend tests, Compose runtime, PostgreSQL và Zabbix thật. Môi trường thực thi hiện tại thiếu Docker và Python khả dụng. Chưa có thông tin kết nối hệ thống Zabbix.
+
+## Workspace xác thực mặc định ở dev
+
+- Chuyển login và Monitoring từ preset pilot sang dev/build mặc định. Tách giao diện mẫu sang npm run dev:demo. Thay URL API nội bộ cho workspace, giữ nguyên bảng PostgreSQL. Người dùng đăng nhập lại sau khi cập nhật.
+- Thêm cấu hình nhiều tenant Zabbix trong .env với endpoint, host group và token phía backend theo tenant. Giữ tương thích cấu hình một tenant cũ khi không khai báo danh sách mới. Thêm hướng dẫn docs/DEV_SETUP.md.
+- Kết quả: build, lint, 7/7 unit test và 7/7 kịch bản Playwright đạt. Hai kịch bản workspace dùng API mô phỏng. Python và Docker vẫn thiếu trong môi trường thực thi, nên chưa chạy pytest/backend Compose hay kiểm tra Zabbix thật. Build còn cảnh báo kích thước một chunk.

@@ -1,10 +1,7 @@
 name: csc-service-center
 services:
   web:
-    build:
-      context: ./frontend
-      args:
-        VITE_CSC_DEFAULT_WORKSPACE: ${CSC_MODE:-demo}
+    build: ./frontend
     ports:
       - "127.0.0.1:${CSC_WEB_PORT:-5173}:8080"
     depends_on:
@@ -17,7 +14,9 @@ services:
       - "127.0.0.1:${CSC_API_PORT:-8000}:8000"
     environment:
       CSC_ENV: development
-      CSC_MODE: ${CSC_MODE:-demo}
+      CSC_APP_ORIGIN: ${CSC_APP_ORIGIN:-}
+      CSC_ZABBIX_TARGETS: ${CSC_ZABBIX_TARGETS:-}
+      CSC_ZABBIX_TOKENS: ${CSC_ZABBIX_TOKENS:-}
       CSC_PILOT_ORIGIN: ${CSC_PILOT_ORIGIN:-}
       CSC_ZABBIX_ALLOWED_URL: ${CSC_ZABBIX_ALLOWED_URL:-}
       CSC_ZABBIX_ALLOW_HTTP: ${CSC_ZABBIX_ALLOW_HTTP:-0}

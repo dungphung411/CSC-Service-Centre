@@ -3,7 +3,6 @@ WORKDIR /app
 COPY package*.json ./
 RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
 COPY . .
-ARG VITE_CSC_DEFAULT_WORKSPACE=demo
 RUN npm run build
 
 FROM nginx:1.28.2-alpine

@@ -2,6 +2,7 @@ import ipaddress
 import json
 import math
 import os
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
@@ -16,8 +17,6 @@ class DisableRedirects(HTTPRedirectHandler):
 
 def approved_endpoint(endpoint: str) -> str:
     endpoint = endpoint.strip()
-    if endpoint != os.getenv("CSC_ZABBIX_ALLOWED_URL", "").strip() or not endpoint:
-        raise HTTPException(400, "Endpoint must match the approved Zabbix API URL.")
     try:
         parts = urlsplit(endpoint)
         if not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
@@ -34,26 +33,67 @@ def approved_endpoint(endpoint: str) -> str:
             raise ValueError
     except ValueError as error:
         raise HTTPException(
-            400, "Use an HTTPS Zabbix API URL or an explicitly approved private IPv4 HTTP lab."
+            400, "Use an HTTPS Zabbix API URL or an explicitly approved private IPv4 HTTP connection."
         ) from error
     return endpoint
 
 
-def verify_target(tenant: str, endpoint: str, group: str) -> str:
-    if tenant != os.getenv("CSC_ZABBIX_TENANT_SLUG") or group != os.getenv("CSC_ZABBIX_GROUP_ID"):
-        raise HTTPException(403, "This tenant or host group is outside the configured pilot scope.")
-    return approved_endpoint(endpoint)
+@dataclass(frozen=True)
+class Target:
+    endpoint: str
+    group_id: str
+    token: str = field(repr=False)
 
 
-def rpc(endpoint: str, method: str, params: dict | list, *, authenticated: bool = True):
+def load_object(name: str) -> dict:
+    try:
+        value = json.loads(os.environ[name])
+    except (KeyError, ValueError) as error:
+        raise HTTPException(503, f"Configure {name} as a JSON object.") from error
+    if not isinstance(value, dict):
+        raise HTTPException(503, f"Configure {name} as a JSON object.")
+    return value
+
+
+def verify_target(tenant: str, endpoint: str, group: str) -> Target:
+    if os.getenv("CSC_ZABBIX_TARGETS"):
+        targets = load_object("CSC_ZABBIX_TARGETS")
+        record = targets.get(tenant)
+        if not isinstance(record, dict):
+            raise HTTPException(403, "This customer has no approved Zabbix connection.")
+        approved = record.get("url")
+        group_id = record.get("group_id")
+        token_key = record.get("token_key")
+        if not all(isinstance(value, str) and value for value in (approved, group_id, token_key)):
+            raise HTTPException(503, "Zabbix target configuration is incomplete.")
+        if any(
+            slug != tenant and isinstance(other, dict) and other.get("url") == approved
+            and other.get("group_id") == group_id for slug, other in targets.items()
+        ):
+            raise HTTPException(503, "Assign each Zabbix host group to one customer.")
+        token = load_object("CSC_ZABBIX_TOKENS").get(token_key)
+    else:
+        if tenant != os.getenv("CSC_ZABBIX_TENANT_SLUG"):
+            raise HTTPException(403, "This customer has no approved Zabbix connection.")
+        approved = os.getenv("CSC_ZABBIX_ALLOWED_URL", "").strip()
+        group_id = os.getenv("CSC_ZABBIX_GROUP_ID")
+        token = os.getenv("CSC_ZABBIX_API_TOKEN")
+
+    if group != group_id:
+        raise HTTPException(403, "Select the host group approved for this customer.")
+    if not approved or endpoint.strip() != approved:
+        raise HTTPException(400, "Endpoint must match the approved Zabbix API URL.")
+    if not isinstance(token, str) or not token.strip():
+        raise HTTPException(503, "Configure a read-only token for this customer's connection.")
+    return Target(approved_endpoint(endpoint), group, token)
+
+
+def rpc(target: Target, method: str, params: dict | list, *, authenticated: bool = True):
     headers = {"Content-Type": "application/json-rpc"}
     if authenticated:
-        token = os.getenv("CSC_ZABBIX_API_TOKEN")
-        if not token:
-            raise HTTPException(503, "Configure the Zabbix read-only API token on the backend.")
-        headers["Authorization"] = "Bearer " + token
+        headers["Authorization"] = "Bearer " + target.token
     body = json.dumps({"jsonrpc": "2.0", "method": method, "params": params, "id": 1})
-    request = Request(endpoint, data=body.encode(), headers=headers)
+    request = Request(target.endpoint, data=body.encode(), headers=headers)
     try:
         with build_opener(ProxyHandler({}), DisableRedirects()).open(request, timeout=8) as response:
             raw = response.read(2_000_001)
@@ -69,16 +109,16 @@ def rpc(endpoint: str, method: str, params: dict | list, *, authenticated: bool 
         ) from error
 
 
-def records(endpoint: str, method: str, params: dict) -> list[dict]:
-    result = rpc(endpoint, method, params)
+def records(target: Target, method: str, params: dict) -> list[dict]:
+    result = rpc(target, method, params)
     if not isinstance(result, list) or not all(isinstance(item, dict) for item in result):
         raise HTTPException(502, "Unexpected Zabbix response.")
     return result
 
 
-def list_hosts(endpoint: str, group: str, host_id: str | None = None):
+def list_hosts(target: Target, host_id: str | None = None):
     params = {
-        "groupids": [group],
+        "groupids": [target.group_id],
         "output": ["hostid", "host", "name", "status"],
         "selectInterfaces": ["type", "main", "available"],
         "limit": 101,
@@ -86,9 +126,9 @@ def list_hosts(endpoint: str, group: str, host_id: str | None = None):
     }
     if host_id:
         params["hostids"] = [host_id]
-    hosts = records(endpoint, "host.get", params)
+    hosts = records(target, "host.get", params)
     if len(hosts) > 100:
-        raise HTTPException(422, "Use a pilot host group with at most 100 visible hosts.")
+        raise HTTPException(422, "Use a host group with at most 100 visible hosts.")
     return [
         {
             "id": str(host["hostid"]),
@@ -111,8 +151,8 @@ def host_status(host: dict) -> str:
     return {"1": "Available", "2": "Unavailable"}.get(str(agent.get("available")), "Unknown")
 
 
-def list_items(endpoint: str, group: str, host_id: str, item_id: str | None = None):
-    if not list_hosts(endpoint, group, host_id):
+def list_items(target: Target, host_id: str, item_id: str | None = None):
+    if not list_hosts(target, host_id):
         raise HTTPException(404, "Host is outside the configured group.")
     params = {
         "hostids": [host_id],
@@ -123,7 +163,7 @@ def list_items(endpoint: str, group: str, host_id: str, item_id: str | None = No
     }
     if item_id:
         params["itemids"] = [item_id]
-    return records(endpoint, "item.get", params)
+    return records(target, "item.get", params)
 
 
 def serialize_item(item: dict):
@@ -136,15 +176,15 @@ def serialize_item(item: dict):
     }
 
 
-def item_history(endpoint: str, group: str, host_id: str, item_id: str, hours: int):
-    items = list_items(endpoint, group, host_id, item_id)
+def item_history(target: Target, host_id: str, item_id: str, hours: int):
+    items = list_items(target, host_id, item_id)
     if len(items) != 1 or str(items[0].get("itemid")) != item_id:
         raise HTTPException(404, "Metric is outside the selected host.")
     item = items[0]
     value_type = str(item.get("value_type"))
     if value_type not in ("0", "3"):
         raise HTTPException(422, "Select a numeric metric.")
-    rows = records(endpoint, "history.get", {
+    rows = records(target, "history.get", {
         "history": int(value_type), "itemids": [item_id], "output": ["clock", "value"],
         "time_from": int((datetime.now(UTC) - timedelta(hours=hours)).timestamp()),
         "sortfield": "clock", "sortorder": "DESC", "limit": 500,

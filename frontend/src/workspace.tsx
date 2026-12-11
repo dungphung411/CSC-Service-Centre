@@ -1,12 +1,12 @@
 import { ChartLine, DoorOpen, Headset, RefreshCw, ShieldCheck, Users } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { PilotMonitoring } from './pilot-monitoring.tsx'
+import { WorkspaceMonitoring } from './workspace-monitoring.tsx'
 import { Empty, Heading, Panel } from './ui.tsx'
 
 export type Role = 'service' | 'customer'
-export interface PilotUser { email: string; role: Role; tenant: string | null }
+export interface WorkspaceUser { email: string; role: Role; tenant: string | null }
 
-export class PilotError extends Error {
+export class WorkspaceError extends Error {
   status: number
   constructor(status: number, message: string) {
     super(message)
@@ -14,30 +14,30 @@ export class PilotError extends Error {
   }
 }
 
-export async function pilotApi<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch('/api/v1/pilot' + path, {
+export async function workspaceApi<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await fetch('/api/v1/workspace' + path, {
     ...options, credentials: 'same-origin', cache: 'no-store',
-    headers: { 'Content-Type': 'application/json', 'X-CSC-Request': 'pilot' },
+    headers: { 'Content-Type': 'application/json', 'X-CSC-Request': 'workspace' },
   })
   if (!response.ok) {
     const result = await response.json().catch(() => null)
-    throw new PilotError(response.status, typeof result?.detail === 'string' ? result.detail : 'Pilot API request failed.')
+    throw new WorkspaceError(response.status, typeof result?.detail === 'string' ? result.detail : 'Workspace API request failed.')
   }
   if (response.status === 204) return undefined as T
   return response.json()
 }
 
-export function pilotError(error: unknown) {
-  return error instanceof PilotError ? error.message : 'Could not reach the pilot API.'
+export function workspaceError(error: unknown) {
+  return error instanceof WorkspaceError ? error.message : 'Could not reach the workspace API.'
 }
 
 function currentRole(): Role {
   return location.hash === '#/login/customer' ? 'customer' : 'service'
 }
 
-export function PilotApp() {
+export function WorkspaceApp() {
   const [portal, setPortal] = useState(currentRole)
-  const [user, setUser] = useState<PilotUser | null>()
+  const [user, setUser] = useState<WorkspaceUser | null>()
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [apiError, setApiError] = useState('')
@@ -45,10 +45,10 @@ export function PilotApp() {
 
   useEffect(() => {
     const abort = new AbortController()
-    pilotApi<PilotUser>('/session', { signal: abort.signal }).then(setUser).catch(reason => {
+    workspaceApi<WorkspaceUser>('/session', { signal: abort.signal }).then(setUser).catch(reason => {
       if (abort.signal.aborted) return
       setUser(null)
-      if (!(reason instanceof PilotError && reason.status === 401)) setApiError(pilotError(reason))
+      if (!(reason instanceof WorkspaceError && reason.status === 401)) setApiError(workspaceError(reason))
     })
     return () => abort.abort()
   }, [version])
@@ -65,19 +65,19 @@ export function PilotApp() {
     setPending(true)
     setError('')
     try {
-      const authenticated = await pilotApi<PilotUser>('/login', {
+      const authenticated = await workspaceApi<WorkspaceUser>('/login', {
         method: 'POST', body: JSON.stringify({ email: data.get('email'), password: data.get('password'), portal }),
       })
       setUser(authenticated)
-    } catch (reason) { setError(pilotError(reason)) }
+    } catch (reason) { setError(workspaceError(reason)) }
     finally { setPending(false) }
   }
 
   async function logout() {
     setPending(true)
     setError('')
-    try { await pilotApi('/logout', { method: 'POST' }); setUser(null) }
-    catch (reason) { setError(pilotError(reason)) }
+    try { await workspaceApi('/logout', { method: 'POST' }); setUser(null) }
+    catch (reason) { setError(workspaceError(reason)) }
     finally { setPending(false) }
   }
 
@@ -91,7 +91,7 @@ export function PilotApp() {
     </header>
     <main className="content pilot-content">
       {error && <p role="alert" className="notice">{error}</p>}
-      <PilotMonitoring user={user} onExpired={expired} />
+      <WorkspaceMonitoring user={user} onExpired={expired} />
     </main>
   </div>
 
@@ -104,8 +104,8 @@ export function PilotApp() {
         <a href="#/login/service" aria-current={portal === 'service' ? 'page' : undefined}><Headset size={16} />CSC Service</a>
         <a href="#/login/customer" aria-current={portal === 'customer' ? 'page' : undefined}><Users size={16} />Customer</a>
       </nav>
-      {user === undefined ? <Empty message="Checking pilot session…" /> : apiError ?
-        <Panel title="Pilot API unavailable"><div className="panel-content form-stack">
+      {user === undefined ? <Empty message="Checking workspace session…" /> : apiError ?
+        <Panel title="Workspace API unavailable"><div className="panel-content form-stack">
           <p role="alert">{apiError}</p><button className="button secondary" onClick={() => {
             setApiError(''); setUser(undefined); setVersion(value => value + 1)
           }}><RefreshCw size={16} />Retry</button></div></Panel> :

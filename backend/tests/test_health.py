@@ -7,14 +7,14 @@ from app import main
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setenv("CSC_ENV", "development")
-    monkeypatch.setenv("CSC_MODE", "demo")
+    monkeypatch.setattr(main, "initialize_workspace", lambda: None)
     with TestClient(main.app) as test_client:
         yield test_client
 
 
 def test_live_and_info(client):
     assert client.get("/health/live").json() == {"status": "ok"}
-    assert client.get("/api/v1/info").json()["mode"] == "demo"
+    assert client.get("/api/v1/info").json()["mode"] == "development"
 
 
 @pytest.mark.parametrize(("redis_ready", "expected"), [(True, 200), (False, 503)])
@@ -28,6 +28,6 @@ def test_readiness(client, monkeypatch, redis_ready, expected):
 
 def test_production_startup_rejected(monkeypatch):
     monkeypatch.setenv("CSC_ENV", "production")
-    monkeypatch.setenv("CSC_MODE", "demo")
-    with pytest.raises(RuntimeError, match="Beta startup requires"), TestClient(main.app):
+    monkeypatch.setattr(main, "initialize_workspace", lambda: None)
+    with pytest.raises(RuntimeError, match="CSC workspace currently requires"), TestClient(main.app):
         pass

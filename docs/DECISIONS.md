@@ -13,8 +13,8 @@
 
 Tài liệu upstream đã đối chiếu cho lựa chọn nền tảng và phiên bản gồm [React releases](https://react.dev/versions), [Vite](https://vite.dev/guide/), [FastAPI](https://fastapi.tiangolo.com/deployment/docker/), [Docker Official Images](https://github.com/docker-library/official-images), [ECharts](https://github.com/apache/echarts), [React Flow](https://github.com/xyflow/xyflow) và [Redis licenses](https://redis.io/legal/licenses/). Kết quả giải phụ thuộc, tạo lockfile và build container sẽ được xác nhận trên môi trường kết nối registry.
 
-## Đăng nhập và kết nối Zabbix trong pilot
+## Đăng nhập và kết nối Zabbix trong dev
 
-Pilot dùng tài khoản PostgreSQL do CSC cấp qua CLI, mật khẩu scrypt và phiên HttpOnly. Tài khoản khách thuộc một tenant, có quyền đọc Monitoring của tenant đó. Tài khoản service được cấu hình kết nối. OIDC và phân quyền nhân sự theo phạm vi khách hàng vẫn theo kiến trúc dài hạn. API pilot chỉ bật ở chế độ development/pilot.
+Đăng nhập PostgreSQL và Monitoring Zabbix là luồng dev mặc định. Môi trường thử nghiệm dùng cùng bản code và thiết lập `.env` theo môi trường. Tài khoản được cấp qua CLI, mật khẩu scrypt và phiên HttpOnly. Customer Portal chỉ đọc tenant của tài khoản, còn CSC Service quản lý kết nối. OIDC và phạm vi tenant chi tiết cho nhân sự CSC nằm trong kiến trúc dài hạn.
 
-Pilot cho phép một tenant, một endpoint và một host group do người vận hành duyệt qua biến môi trường. Token đặt ở backend. CSC lưu ánh xạ kết nối trong PostgreSQL sau khi test được API và host group. API đọc lịch sử Zabbix theo host/item đã kiểm tra phạm vi. Frontend lấy lại thông tin mỗi 60 giây khi tab mở.
+Có thể cấu hình nhiều tenant trong `CSC_ZABBIX_TARGETS`. Mỗi tenant được duyệt một URL, một host group và một tham chiếu token. Token nằm trong môi trường backend, còn PostgreSQL lưu ánh xạ sau khi kiểm tra Zabbix. Giữ nguyên bảng PostgreSQL của phiên bản trước để bảo toàn tài khoản và cấu hình.

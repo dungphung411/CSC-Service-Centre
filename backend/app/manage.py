@@ -3,14 +3,14 @@ import os
 import re
 from getpass import getpass
 
-from .pilot_db import connect, hash_password, initialize
+from .workspace_db import connect, hash_password, initialize
 
 
 def main():
-    if os.getenv("CSC_MODE") != "pilot":
-        raise SystemExit("User management requires CSC_MODE=pilot.")
+    if os.getenv("CSC_ENV", "development") != "development":
+        raise SystemExit("User management requires CSC_ENV=development.")
 
-    parser = argparse.ArgumentParser(description="Manage local CSC pilot accounts")
+    parser = argparse.ArgumentParser(description="Manage CSC workspace accounts")
     commands = parser.add_subparsers(dest="command", required=True)
     tenant = commands.add_parser("add-tenant")
     tenant.add_argument("slug")

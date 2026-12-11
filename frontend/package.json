@@ -6,6 +6,7 @@
   "engines": { "node": "^22.18.0 || >=24.0.0" },
   "scripts": {
     "dev": "vite",
+    "dev:demo": "vite --mode demo",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/demo.test.mjs",

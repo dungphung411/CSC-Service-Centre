@@ -13,6 +13,6 @@ Sau Beta, ưu tiên **Monitoring với Zabbix** và **Support với Zammad**. N�
 | 07 · AI & KB | Gemini, RAG, công cụ theo scope, trích nguồn và phê duyệt | Kế hoạch. Kiểm tra cách ly dữ liệu, lỗi provider và ngân sách. |
 | 08 · Enterprise | SLA đầy đủ, báo cáo, bảo mật, sao lưu, phục hồi và runbook | Kế hoạch. Kiểm thử vận hành và nghiệm thu trước triển khai thật. |
 
-### Tiến độ pilot đăng nhập và Monitoring
+### Tiến độ đăng nhập và Monitoring
 
-Đã triển khai mã cho hai màn hình login, lưu tài khoản và phiên trong PostgreSQL, Test/Save Connection, đọc host và đồ thị numeric item từ API Zabbix. Kiểm tra giao diện với API mô phỏng đã đạt. Còn xác minh chạy PostgreSQL và API thật với phiên bản Zabbix, mạng và token của môi trường pilot. OIDC, mô hình nhiều kết nối và phân quyền CSC theo từng khách hàng là bước tiếp theo.
+Dev mở hai màn hình login, dùng tài khoản và phiên trong PostgreSQL, cấu hình kết nối Zabbix theo tenant và đọc host, metric, lịch sử. Giao diện và điều hướng đã được xác minh với API mô phỏng. Còn kiểm thử PostgreSQL và Zabbix qua mạng thật, rồi hoàn thiện OIDC, phân quyền CSC theo phạm vi tenant và các nguồn giám sát khác.

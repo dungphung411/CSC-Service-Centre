@@ -8,8 +8,8 @@ from fastapi import FastAPI, Response, status
 from pydantic import BaseModel
 from redis import Redis
 
-from .pilot_api import router as pilot_router
-from .pilot_db import initialize as initialize_pilot
+from .workspace_api import app_origin, router as workspace_router
+from .workspace_db import initialize as initialize_workspace
 
 
 class Health(BaseModel):
@@ -20,36 +20,34 @@ class Health(BaseModel):
 class ApplicationInfo(BaseModel):
     name: str = "CSC Service Center"
     version: str = "0.1.0"
-    mode: Literal["demo", "pilot"] = "demo"
+    mode: Literal["development"] = "development"
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    mode = os.getenv("CSC_MODE")
-    if os.getenv("CSC_ENV") != "development" or mode not in {"demo", "pilot"}:
-        raise RuntimeError("Beta startup requires CSC_ENV=development and CSC_MODE=demo or pilot")
-    if mode == "pilot":
-        origin = os.getenv("CSC_PILOT_ORIGIN", "")
-        parsed = urlsplit(origin)
-        if (not parsed.hostname or origin != parsed.scheme + "://" + parsed.netloc
-                or parsed.username or parsed.password
-                or parsed.scheme not in {"http", "https"}
-                or (parsed.scheme == "http" and parsed.hostname not in {
-                    "localhost", "127.0.0.1", "::1"
-                })):
-            raise RuntimeError("Set CSC_PILOT_ORIGIN to an HTTPS origin or an HTTP loopback origin.")
-        initialize_pilot()
+    if os.getenv("CSC_ENV", "development") != "development":
+        raise RuntimeError("CSC workspace currently requires CSC_ENV=development.")
+    origin = app_origin()
+    parsed = urlsplit(origin)
+    if (not parsed.hostname or origin != parsed.scheme + "://" + parsed.netloc
+            or parsed.username or parsed.password
+            or parsed.scheme not in {"http", "https"}
+            or (parsed.scheme == "http" and parsed.hostname not in {
+                "localhost", "127.0.0.1", "::1"
+            })):
+        raise RuntimeError("Set CSC_APP_ORIGIN to an HTTPS origin or an HTTP loopback origin.")
+    initialize_workspace()
     yield
 
 
 app = FastAPI(title="CSC Service Center", version="0.1.0", lifespan=lifespan)
-app.include_router(pilot_router)
+app.include_router(workspace_router)
 
 
 @app.middleware("http")
-async def disable_pilot_caching(request, call_next):
+async def disable_workspace_caching(request, call_next):
     response = await call_next(request)
-    if request.url.path.startswith("/api/v1/pilot/"):
+    if request.url.path.startswith("/api/v1/workspace/"):
         response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -99,4 +97,4 @@ def ready(response: Response) -> Health:
 
 @app.get("/api/v1/info")
 def info() -> ApplicationInfo:
-    return ApplicationInfo(mode="pilot" if os.getenv("CSC_MODE") == "pilot" else "demo")
+    return ApplicationInfo()

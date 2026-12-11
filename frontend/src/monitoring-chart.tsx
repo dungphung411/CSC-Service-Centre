@@ -2,7 +2,7 @@ import * as echarts from 'echarts/core'
 import { useEffect, useRef } from 'react'
 import './charts.tsx'
 
-export function PilotHistoryChart({ name, units, points }: {
+export function MonitoringHistoryChart({ name, units, points }: {
   name: string; units: string; points: { clock: number; value: number }[]
 }) {
   const plot = useRef<HTMLDivElement>(null)

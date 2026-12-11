@@ -9,11 +9,11 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from pydantic import BaseModel, Field
 
-from . import pilot_db as db
-from . import pilot_zabbix as zabbix
+from . import workspace_db as db
+from . import zabbix
 
-router = APIRouter(prefix="/api/v1/pilot")
-COOKIE = "csc_pilot_session"
+router = APIRouter(prefix="/api/v1/workspace")
+COOKIE = "csc_workspace_session"
 PASSWORD_SLOTS = BoundedSemaphore(2)
 NumericId = Annotated[str, Path(pattern=r"^\d{1,20}$")]
 
@@ -30,17 +30,15 @@ class Connection(BaseModel):
     groupId: str = Field(pattern=r"^\d{1,20}$")
 
 
-def enabled():
-    if os.getenv("CSC_MODE") != "pilot":
-        raise HTTPException(404, "Pilot mode is disabled.")
+def app_origin():
+    return os.getenv("CSC_APP_ORIGIN") or os.getenv("CSC_PILOT_ORIGIN") or "http://localhost:5173"
 
 
 def write_guard(request: Request):
-    enabled()
-    if request.headers.get("x-csc-request") != "pilot":
+    if request.headers.get("x-csc-request") != "workspace":
         raise HTTPException(403, "Invalid request header.")
-    if request.headers.get("origin") != os.getenv("CSC_PILOT_ORIGIN"):
-        raise HTTPException(403, "Origin does not match CSC_PILOT_ORIGIN.")
+    if request.headers.get("origin") != app_origin():
+        raise HTTPException(403, "Origin does not match CSC_APP_ORIGIN.")
 
 
 def session_digest(request: Request):
@@ -51,7 +49,6 @@ def session_digest(request: Request):
 
 
 def actor(request: Request):
-    enabled()
     digest = session_digest(request)
     if digest is None:
         raise HTTPException(401, "Sign in to continue.")
@@ -114,12 +111,12 @@ def login(payload: Login, request: Request, response: Response):
         connection.execute("INSERT INTO pilot_sessions (digest, email) VALUES (%s, %s)",
                            (hashlib.sha256(token.encode()).digest(), email))
     response.set_cookie(COOKIE, token, httponly=True, secure=secure_cookie(),
-                        samesite="strict", path="/api/v1/pilot", max_age=28800)
+                        samesite="strict", path="/api/v1/workspace", max_age=28800)
     return {key: user[key] for key in ("email", "role", "tenant")}
 
 
 def secure_cookie():
-    return os.environ["CSC_PILOT_ORIGIN"].startswith("https://")
+    return app_origin().startswith("https://")
 
 
 @router.get("/session")
@@ -133,7 +130,7 @@ def logout(request: Request, response: Response):
     if digest:
         with db.connect() as connection:
             connection.execute("DELETE FROM pilot_sessions WHERE digest = %s", (digest,))
-    response.delete_cookie(COOKIE, path="/api/v1/pilot", httponly=True,
+    response.delete_cookie(COOKIE, path="/api/v1/workspace", httponly=True,
                            secure=secure_cookie(), samesite="strict")
 
 
@@ -148,17 +145,17 @@ def tenants():
 
 
 def check_connection(payload: Connection):
-    endpoint = zabbix.verify_target(payload.tenant, payload.endpoint, payload.groupId)
+    target = zabbix.verify_target(payload.tenant, payload.endpoint, payload.groupId)
     with db.connect() as connection:
         if not connection.execute(
             "SELECT 1 FROM pilot_tenants WHERE slug = %s", (payload.tenant,)
         ).fetchone():
             raise HTTPException(404, "Tenant does not exist.")
-    version = zabbix.rpc(endpoint, "apiinfo.version", [], authenticated=False)
-    hosts = zabbix.list_hosts(endpoint, payload.groupId)
+    version = zabbix.rpc(target, "apiinfo.version", [], authenticated=False)
+    hosts = zabbix.list_hosts(target)
     if not hosts:
         raise HTTPException(422, "The configured Zabbix group has no visible hosts.")
-    return endpoint, {"version": str(version), "hosts": hosts}
+    return target.endpoint, {"version": str(version), "hosts": hosts}
 
 
 @router.post("/connections/test", dependencies=[Depends(write_guard), Depends(service)])
@@ -190,22 +187,21 @@ def configured(tenant: str, user: dict):
         ).fetchone()
     if not record:
         raise HTTPException(404, "Configure a Zabbix connection for this tenant first.")
-    endpoint = zabbix.verify_target(tenant, record["endpoint"], record["group_id"])
-    return endpoint, record["group_id"]
+    return zabbix.verify_target(tenant, record["endpoint"], record["group_id"])
 
 
 @router.get("/monitoring/{tenant}/hosts")
 def hosts(tenant: str, user=Depends(actor)):
-    return zabbix.list_hosts(*configured(tenant, user))
+    return zabbix.list_hosts(configured(tenant, user))
 
 
 @router.get("/monitoring/{tenant}/hosts/{host_id}/items")
 def items(tenant: str, host_id: NumericId, user=Depends(actor)):
-    rows = zabbix.list_items(*configured(tenant, user), host_id)
+    rows = zabbix.list_items(configured(tenant, user), host_id)
     return {"items": [zabbix.serialize_item(row) for row in rows[:200]], "limited": len(rows) > 200}
 
 
 @router.get("/monitoring/{tenant}/hosts/{host_id}/items/{item_id}/history")
 def history(tenant: str, host_id: NumericId, item_id: NumericId,
             hours: Annotated[int, Query(ge=1, le=24)] = 1, user=Depends(actor)):
-    return zabbix.item_history(*configured(tenant, user), host_id, item_id, hours)
+    return zabbix.item_history(configured(tenant, user), host_id, item_id, hours)

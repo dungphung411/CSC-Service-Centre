@@ -1,7 +1,7 @@
 import { Database, RefreshCw, Server, Waves } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { PilotError, pilotApi, pilotError, type PilotUser } from './pilot.tsx'
-import { PilotHistoryChart } from './pilot-chart.tsx'
+import { WorkspaceError, workspaceApi, workspaceError, type WorkspaceUser } from './workspace.tsx'
+import { MonitoringHistoryChart } from './monitoring-chart.tsx'
 import { Badge, Empty, Heading, Kpi, Panel, Table } from './ui.tsx'
 
 interface Tenant { slug: string; name: string; endpoint: string | null; groupId: string | null }
@@ -10,7 +10,7 @@ interface Item { id: string; name: string; key: string; units: string; lastClock
 interface Preview { version: string; hosts: Host[] }
 interface History { item: Item; points: { clock: number; value: number }[]; limited: boolean }
 
-export function PilotMonitoring({ user, onExpired }: { user: PilotUser; onExpired: () => void }) {
+export function WorkspaceMonitoring({ user, onExpired }: { user: WorkspaceUser; onExpired: () => void }) {
   const service = user.role === 'service'
   const [tenants, setTenants] = useState<Tenant[]>([])
   const [tenant, setTenant] = useState(user.tenant ?? '')
@@ -21,15 +21,15 @@ export function PilotMonitoring({ user, onExpired }: { user: PilotUser; onExpire
   useEffect(() => {
     if (!service) return
     const controller = new AbortController()
-    pilotApi<Tenant[]>('/tenants', { signal: controller.signal }).then(result => {
+    workspaceApi<Tenant[]>('/tenants', { signal: controller.signal }).then(result => {
       setTenants(result)
       setTenant(current => result.some(item => item.slug === current) ? current : result[0]?.slug ?? '')
       setLoading(false)
     }).catch(reason => {
       if (controller.signal.aborted) return
       setLoading(false)
-      if (reason instanceof PilotError && reason.status === 401) onExpired()
-      else setError(pilotError(reason))
+      if (reason instanceof WorkspaceError && reason.status === 401) onExpired()
+      else setError(workspaceError(reason))
     })
     return () => controller.abort()
   }, [service, revision, onExpired])
@@ -37,11 +37,11 @@ export function PilotMonitoring({ user, onExpired }: { user: PilotUser; onExpire
   const active = tenants.find(item => item.slug === tenant)
   return <>
     <Heading title="Infrastructure Monitoring" subtitle="Zabbix hosts, agent availability and metric history." />
-    {service && <Panel title="Zabbix connection" description="Use the endpoint and host group approved for this pilot.">
+    {service && <Panel title="Zabbix connection" description="Use the endpoint and host group approved for this customer.">
       <div className="panel-content form-stack">
         {loading && <p role="status">Loading tenants…</p>}
         {error && <p role="alert" className="notice">{error}</p>}
-        {!loading && !error && !tenants.length && <Empty message="Add a tenant using the pilot management command." />}
+        {!loading && !error && !tenants.length && <Empty message="Add a tenant using the workspace management command." />}
         {!!tenants.length && <label>Customer<select value={tenant} onChange={event => setTenant(event.target.value)}>
           {tenants.map(item => <option key={item.slug} value={item.slug}>{item.name}</option>)}
         </select></label>}
@@ -70,7 +70,7 @@ function ConnectionForm({ tenant, onSave, onExpired }: {
     setError('')
     setNotice('')
     try {
-      const result = await pilotApi<Preview>(save ? '/connections' : '/connections/test', {
+      const result = await workspaceApi<Preview>(save ? '/connections' : '/connections/test', {
         method: save ? 'PUT' : 'POST',
         body: JSON.stringify({ tenant: tenant.slug, endpoint: endpoint.trim(), groupId: group.trim() }),
       })
@@ -78,8 +78,8 @@ function ConnectionForm({ tenant, onSave, onExpired }: {
       if (save) { setNotice('Connection saved.'); onSave() }
     } catch (reason) {
       setPreview(undefined)
-      if (reason instanceof PilotError && reason.status === 401) onExpired()
-      else setError(pilotError(reason))
+      if (reason instanceof WorkspaceError && reason.status === 401) onExpired()
+      else setError(workspaceError(reason))
     } finally { setPending(false) }
   }
 
@@ -116,14 +116,14 @@ function LiveInventory({ tenant, onExpired }: { tenant: string; onExpired: () =>
   useEffect(() => {
     const controller = new AbortController()
     const read = () => {
-      pilotApi<Host[]>(base + '/hosts', { signal: controller.signal }).then(result => {
+      workspaceApi<Host[]>(base + '/hosts', { signal: controller.signal }).then(result => {
         setHosts(result)
         setHostId(current => result.some(host => host.id === current) ? current : result[0]?.id ?? '')
         setHostsStatus(result.length ? 'Refreshed ' + new Date().toLocaleTimeString() : 'No hosts available.')
       }).catch(reason => {
         if (controller.signal.aborted) return
-        if (reason instanceof PilotError && reason.status === 401) onExpired()
-        else setHostsStatus(pilotError(reason) + ' Displayed data may be stale.')
+        if (reason instanceof WorkspaceError && reason.status === 401) onExpired()
+        else setHostsStatus(workspaceError(reason) + ' Displayed data may be stale.')
       })
     }
     read()
@@ -134,15 +134,15 @@ function LiveInventory({ tenant, onExpired }: { tenant: string; onExpired: () =>
   useEffect(() => {
     if (!hostId) return
     const controller = new AbortController()
-    pilotApi<{ items: Item[]; limited: boolean }>(base + '/hosts/' + hostId + '/items', { signal: controller.signal }).then(result => {
+    workspaceApi<{ items: Item[]; limited: boolean }>(base + '/hosts/' + hostId + '/items', { signal: controller.signal }).then(result => {
       setItems(result.items)
       setItemsLimited(result.limited)
       setItemId(current => result.items.some(item => item.id === current) ? current : result.items[0]?.id ?? '')
       setItemsStatus(result.items.length ? '' : 'This host has no enabled numeric items.')
     }).catch(reason => {
       if (controller.signal.aborted) return
-      if (reason instanceof PilotError && reason.status === 401) onExpired()
-      else setItemsStatus(pilotError(reason))
+      if (reason instanceof WorkspaceError && reason.status === 401) onExpired()
+      else setItemsStatus(workspaceError(reason))
     })
     return () => controller.abort()
   }, [base, hostId, refresh, onExpired])
@@ -151,14 +151,14 @@ function LiveInventory({ tenant, onExpired }: { tenant: string; onExpired: () =>
     if (!hostId || !itemId) return
     const controller = new AbortController()
     const read = () => {
-      pilotApi<History>(base + '/hosts/' + hostId + '/items/' + itemId + '/history?hours=' + hours,
+      workspaceApi<History>(base + '/hosts/' + hostId + '/items/' + itemId + '/history?hours=' + hours,
         { signal: controller.signal }).then(result => {
         setHistory(result)
         setHistoryStatus(result.points.length ? '' : 'No history points in this period.')
       }).catch(reason => {
         if (controller.signal.aborted) return
-        if (reason instanceof PilotError && reason.status === 401) onExpired()
-        else setHistoryStatus(pilotError(reason) + ' Displayed data may be stale.')
+        if (reason instanceof WorkspaceError && reason.status === 401) onExpired()
+        else setHistoryStatus(workspaceError(reason) + ' Displayed data may be stale.')
       })
     }
     read()
@@ -201,7 +201,7 @@ function LiveInventory({ tenant, onExpired }: { tenant: string; onExpired: () =>
         {(itemsStatus || historyStatus) && <p role="status">{itemsStatus || historyStatus}</p>}
         {itemsLimited && <p className="muted">Showing the first 200 numeric items for this host.</p>}
         {currentHistory?.limited && <p className="muted">The chart shows the latest 500 points in this range.</p>}
-        {!!currentHistory?.points.length && <PilotHistoryChart name={currentHistory.item.name} units={currentHistory.item.units} points={currentHistory.points} />}
+        {!!currentHistory?.points.length && <MonitoringHistoryChart name={currentHistory.item.name} units={currentHistory.item.units} points={currentHistory.points} />}
       </div>
     </Panel>}
   </>
