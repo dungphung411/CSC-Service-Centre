@@ -1,0 +1,72 @@
+name: csc-service-center
+services:
+  web:
+    build:
+      context: ./frontend
+      args:
+        VITE_CSC_DEFAULT_WORKSPACE: ${CSC_MODE:-demo}
+    ports:
+      - "127.0.0.1:${CSC_WEB_PORT:-5173}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [edge]
+  api:
+    build: ./backend
+    ports:
+      - "127.0.0.1:${CSC_API_PORT:-8000}:8000"
+    environment:
+      CSC_ENV: development
+      CSC_MODE: ${CSC_MODE:-demo}
+      CSC_PILOT_ORIGIN: ${CSC_PILOT_ORIGIN:-}
+      CSC_ZABBIX_ALLOWED_URL: ${CSC_ZABBIX_ALLOWED_URL:-}
+      CSC_ZABBIX_ALLOW_HTTP: ${CSC_ZABBIX_ALLOW_HTTP:-0}
+      CSC_ZABBIX_API_TOKEN: ${CSC_ZABBIX_API_TOKEN:-}
+      CSC_ZABBIX_TENANT_SLUG: ${CSC_ZABBIX_TENANT_SLUG:-}
+      CSC_ZABBIX_GROUP_ID: ${CSC_ZABBIX_GROUP_ID:-}
+      CSC_DB_HOST: postgres
+      CSC_DB_PASSWORD: ${CSC_DB_PASSWORD:?Set CSC_DB_PASSWORD in .env}
+      CSC_REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [edge, data]
+  postgres:
+    image: postgres:17.12-bookworm
+    environment:
+      POSTGRES_DB: csc
+      POSTGRES_USER: csc
+      POSTGRES_PASSWORD: ${CSC_DB_PASSWORD:?Set CSC_DB_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "csc", "-d", "csc"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [data]
+  redis:
+    image: redis:7.2.17-bookworm
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [data]
+networks:
+  edge:
+  data:
+    internal: true
+volumes:
+  postgres-data:
+  redis-data:
