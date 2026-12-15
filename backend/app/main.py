@@ -1,3 +1,5 @@
+import asyncio
+import logging
 import os
 from contextlib import asynccontextmanager
 from ipaddress import IPv4Address, IPv4Network
@@ -10,7 +12,8 @@ from pydantic import BaseModel
 from redis import Redis
 
 from .workspace_api import app_origin, router as workspace_router
-from .workspace_db import initialize as initialize_workspace
+from .support import router as support_router
+from .workspace_db import connect, initialize as initialize_workspace
 
 PRIVATE_LAN_NETWORKS = tuple(
     IPv4Network(network) for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
@@ -54,12 +57,24 @@ async def lifespan(_app: FastAPI):
             "Set CSC_APP_ORIGIN to an HTTPS or HTTP loopback origin. "
             "For private IPv4 HTTP in development, set CSC_DEV_ALLOW_LAN_HTTP=1."
         )
-    initialize_workspace()
+    for attempt in range(1, 5):
+        try:
+            initialize_workspace()
+            break
+        except psycopg.errors.ConnectionTimeout:
+            if attempt == 4:
+                raise
+            logging.getLogger("uvicorn.error").warning(
+                "PostgreSQL timeout at %s:%s (attempt %d/4). Retrying in 2s.",
+                os.getenv("CSC_DB_HOST"), os.getenv("CSC_DB_PORT", "5432"), attempt,
+            )
+            await asyncio.sleep(2)
     yield
 
 
 app = FastAPI(title="CSC Service Center", version="0.1.0", lifespan=lifespan)
 app.include_router(workspace_router)
+app.include_router(support_router)
 
 
 @app.middleware("http")
@@ -74,14 +89,8 @@ def postgres_is_ready() -> bool:
     if not os.getenv("CSC_DB_HOST") or not os.getenv("CSC_DB_PASSWORD"):
         return False
     try:
-        with psycopg.connect(
-            host=os.environ["CSC_DB_HOST"],
-            password=os.environ["CSC_DB_PASSWORD"],
-            dbname="csc",
-            user="csc",
-            connect_timeout=2,
-        ) as connection:
-            return connection.execute("SELECT 1").fetchone() == (1,)
+        with connect(timeout=2) as connection:
+            return connection.execute("SELECT 1 AS ready").fetchone() == {"ready": 1}
     except psycopg.Error:
         return False
 

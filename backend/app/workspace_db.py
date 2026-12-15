@@ -36,16 +36,34 @@ CREATE TABLE IF NOT EXISTS pilot_zabbix_connections (
     group_id text NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE pilot_zabbix_connections ADD COLUMN IF NOT EXISTS encrypted_token bytea;
+CREATE TABLE IF NOT EXISTS support_configuration (
+    singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+    endpoint text NOT NULL,
+    credential bytea NOT NULL,
+    mappings jsonb NOT NULL,
+    products jsonb NOT NULL,
+    acknowledgement text NOT NULL,
+    notifications boolean NOT NULL,
+    revision integer NOT NULL
+);
+ALTER TABLE support_configuration ADD COLUMN IF NOT EXISTS catalog jsonb;
+CREATE TABLE IF NOT EXISTS ticket_progress (
+    endpoint text NOT NULL, ticket_id bigint NOT NULL, organization_id bigint NOT NULL,
+    phase text NOT NULL, changed_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY(endpoint, ticket_id, organization_id)
+);
 """
 
 
-def connect():
+def connect(*, timeout: int = 3):
     return psycopg.connect(
         host=os.environ["CSC_DB_HOST"],
         password=os.environ["CSC_DB_PASSWORD"],
-        dbname="csc",
-        user="csc",
-        connect_timeout=3,
+        port=os.getenv("CSC_DB_PORT", "5432"),
+        dbname=os.getenv("CSC_DB_NAME", "csc"),
+        user=os.getenv("CSC_DB_USER", "csc"),
+        connect_timeout=timeout,
         row_factory=dict_row,
     )
 

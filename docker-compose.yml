@@ -2,6 +2,11 @@ name: csc-service-center
 services:
   web:
     build: ./frontend
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     ports:
       - "${CSC_WEB_BIND_HOST:-127.0.0.1}:${CSC_WEB_PORT:-5173}:8080"
     depends_on:
@@ -10,6 +15,8 @@ services:
     networks: [edge]
   api:
     build: ./backend
+    volumes:
+      - connection-keys:/app/keys
     ports:
       - "127.0.0.1:${CSC_API_PORT:-8000}:8000"
     environment:
@@ -68,5 +75,6 @@ networks:
   data:
     internal: true
 volumes:
+  connection-keys:
   postgres-data:
   redis-data:

@@ -1,5 +1,7 @@
 # Roadmap CSC Service Center
 
+Beta ưu tiên Overview, Customers, Monitoring và Support. Bản build mặc định của portal CSC Service hiển thị cả 12 module. Các module chờ tích hợp hiển thị Maintenance. Bản demo giữ các màn hình Beta hiện có để review. Ưu tiên xác minh Zabbix thật cho một cụm Proxmox và kiểm tra phạm vi truy cập của hai portal, sau đó tích hợp luồng ticket hai chiều qua Zammad.
+
 Sau Beta, ưu tiên **Monitoring với Zabbix** và **Support với Zammad**. Nền tảng chung gồm hai luồng đăng nhập, phân quyền backend và tạo hồ sơ khách hàng. Sau đó dùng dữ liệu cụm đã nhập cho đồ thị và topology. Xem [luồng và tiêu chí pilot](PRODUCT_FLOWS.md).
 
 | Phase | Hạng mục | Trạng thái và tiêu chí |
@@ -16,3 +18,9 @@ Sau Beta, ưu tiên **Monitoring với Zabbix** và **Support với Zammad**. N�
 ### Tiến độ đăng nhập và Monitoring
 
 Dev mở hai màn hình login, dùng tài khoản và phiên trong PostgreSQL, cấu hình kết nối Zabbix theo tenant và đọc host, metric, lịch sử. Giao diện và điều hướng đã được xác minh với API mô phỏng. Còn kiểm thử PostgreSQL và Zabbix qua mạng thật, rồi hoàn thiện OIDC, phân quyền CSC theo phạm vi tenant và các nguồn giám sát khác.
+
+Customers · 14/12/2026. CSC Service có thể tạo hồ sơ và tùy chọn cấp tài khoản Customer Portal từ giao diện. Cần xác minh giao dịch trên PostgreSQL thật.
+
+14/12/2026 · Monitoring hỗ trợ nhập token theo khách hàng từ GUI, tải hostgroup.get và lưu token mã hóa trong PostgreSQL. Khóa riêng nằm trên máy backend. Cấu hình môi trường cũ vẫn dùng được. Cần xác minh trên Zabbix thật.
+
+14/12/2026 · Monitoring → Hosts → chọn host để xem CPU, RAM, dung lượng, VM, LXC, quorum, IP node và lưu lượng theo interface. Bấm số liệu để xem lịch sử. Dữ liệu phụ thuộc template Zabbix Proxmox VE by HTTP và các item net.if.in/out. Dấu gạch ngang thể hiện thiếu mẫu hoặc item không được hỗ trợ.

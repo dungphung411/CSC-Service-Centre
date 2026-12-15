@@ -14,6 +14,39 @@ def workspace_client(monkeypatch):
         yield client
 
 
+def test_startup_recovers_after_database_timeout(monkeypatch):
+    from unittest.mock import AsyncMock, Mock
+
+    monkeypatch.setenv("CSC_ENV", "development")
+    monkeypatch.setenv("CSC_APP_ORIGIN", "http://localhost:5173")
+    initialize = Mock(side_effect=[main.psycopg.errors.ConnectionTimeout(), None])
+    monkeypatch.setattr(main, "initialize_workspace", initialize)
+    monkeypatch.setattr(main.asyncio, "sleep", AsyncMock())
+    with TestClient(main.app):
+        assert initialize.call_count == 2
+
+
+def test_private_zabbix_endpoint_requires_http_consent():
+    url = "http://10.0.0.5/zabbix/api_jsonrpc.php"
+    with pytest.raises(HTTPException):
+        zabbix.ui_target(url, "17", "fixture", False)
+    assert zabbix.ui_target(url, "17", "fixture", True).endpoint == url
+    for host in ("127.0.0.1", "169.254.169.254", "10.0.0.1:6379", "10.0.0.1@example.test"):
+        with pytest.raises(HTTPException):
+            zabbix.ui_target(f"https://{host}/api_jsonrpc.php", "17", "fixture", True)
+
+
+def test_customer_cannot_discover_groups(workspace_client, monkeypatch):
+    monkeypatch.setitem(main.app.dependency_overrides, workspace_api.actor,
+                        lambda: {"role": "customer", "tenant": "own"})
+    response = workspace_client.post(
+        "/api/v1/workspace/connections/groups",
+        headers={"origin": "http://localhost:5173", "x-csc-request": "workspace"},
+        json={"tenant": "own", "endpoint": "https://10.0.0.5/api_jsonrpc.php", "token": "fixture"},
+    )
+    assert response.status_code == 403
+
+
 def test_anonymous_and_cross_origin_are_rejected(workspace_client):
     assert workspace_client.get("/api/v1/workspace/monitoring/acme/hosts").status_code == 401
     result = workspace_client.post(
@@ -30,6 +63,11 @@ def test_customer_cannot_configure_or_view_another_tenant(workspace_client):
     }
     try:
         assert workspace_client.get("/api/v1/workspace/tenants").status_code == 403
+        assert workspace_client.post(
+            "/api/v1/workspace/tenants",
+            headers={"origin": "http://localhost:5173", "x-csc-request": "workspace"},
+            json={"name": "Other", "slug": "other"},
+        ).status_code == 403
         assert workspace_client.get("/api/v1/workspace/monitoring/other-tenant/hosts").status_code == 404
         result = workspace_client.put(
             "/api/v1/workspace/connections",
@@ -85,3 +123,18 @@ def test_multiple_targets_use_their_assigned_tokens(monkeypatch):
     with pytest.raises(HTTPException) as error:
         zabbix.verify_target("customer-a", url, "17")
     assert error.value.status_code == 503
+
+
+def test_cluster_dashboard_counts_unique_scoped_hosts(monkeypatch):
+    target = object()
+    monkeypatch.setattr(workspace_api, "configured", lambda tenant, user: target)
+    monkeypatch.setattr(zabbix, "list_hosts", lambda source: [{"id": "2"}, {"id": "3"}])
+
+    def items(source, method, params):
+        assert source is target and method == "item.get"
+        assert params["hostids"] == ["2", "3"]
+        assert params["search"]["key_"] == "proxmox_ve.cluster."
+        return [{"hostid": "2"}, {"hostid": "2"}, {"hostid": "9"}]
+
+    monkeypatch.setattr(zabbix, "records", items)
+    assert workspace_api.clusters("pilot", {}) == ["2"]

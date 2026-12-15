@@ -1,0 +1,12 @@
+# Only for the Windows source workflow. Layer over docker-compose.yml.
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+    networks: [local-db]
+  redis:
+    ports:
+      - "127.0.0.1:6379:6379"
+    networks: [local-db]
+networks:
+  local-db:

@@ -1,7 +1,13 @@
-import { ChartLine, DoorOpen, Headset, RefreshCw, ShieldCheck, Users } from 'lucide-react'
+import './workspace-layout.css'
+import { PreferencesContext, translate, usePreferences } from './preferences.ts'
+import { Moon, Sun, DoorOpen, Headset, Menu, RefreshCw, ShieldCheck, Users, Wrench } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { href, routes } from './navigation.ts'
+import { Sidebar } from './sidebar.tsx'
 import { WorkspaceMonitoring } from './workspace-monitoring.tsx'
-import { Empty, Heading, Panel } from './ui.tsx'
+import { WorkspaceOverview } from './workspace-overview.tsx'
+import { SupportSettings, TicketBell, TicketCenter } from './workspace-support.tsx'
+import { Badge, Empty, Heading, Panel } from './ui.tsx'
 
 export type Role = 'service' | 'customer'
 export interface WorkspaceUser { email: string; role: Role; tenant: string | null }
@@ -35,6 +41,10 @@ function currentRole(): Role {
   return location.hash === '#/login/customer' ? 'customer' : 'service'
 }
 
+const servicePages = routes.map(item => item.id)
+const workspaceCustomerPages = ['monitoring', 'support']
+const maintenance = servicePages.filter(id => !['overview', 'customers', 'monitoring', 'support', 'settings'].includes(id))
+
 export function WorkspaceApp() {
   const [portal, setPortal] = useState(currentRole)
   const [user, setUser] = useState<WorkspaceUser | null>()
@@ -42,6 +52,9 @@ export function WorkspaceApp() {
   const [pending, setPending] = useState(false)
   const [apiError, setApiError] = useState('')
   const [version, setVersion] = useState(0)
+  const [route, setRoute] = useState(() => location.hash)
+  const [mobileMenu, setMobileMenu] = useState(false)
+  const [supportRevision, setSupportRevision] = useState(0)
 
   useEffect(() => {
     const abort = new AbortController()
@@ -54,7 +67,13 @@ export function WorkspaceApp() {
   }, [version])
 
   useEffect(() => {
-    function changePortal() { setPortal(currentRole()); setError('') }
+    function changePortal() {
+      setPortal(currentRole())
+      setRoute(location.hash)
+      setMobileMenu(false)
+      setError('')
+      window.scrollTo(0, 0)
+    }
     window.addEventListener('hashchange', changePortal)
     return () => window.removeEventListener('hashchange', changePortal)
   }, [])
@@ -76,24 +95,63 @@ export function WorkspaceApp() {
   async function logout() {
     setPending(true)
     setError('')
-    try { await workspaceApi('/logout', { method: 'POST' }); setUser(null) }
+    try {
+      await workspaceApi('/logout', { method: 'POST' })
+      location.hash = href('login/' + user?.role)
+      setUser(null)
+      setMobileMenu(false)
+    }
     catch (reason) { setError(workspaceError(reason)) }
     finally { setPending(false) }
   }
 
   const expired = useCallback(() => { setUser(null); setError('Session expired. Sign in again.') }, [])
 
-  if (user) return <div className="pilot">
-    <header className="pilot-bar">
-      <div className="actions"><span className="brand-mark"><ChartLine size={20} /></span>
-        <div><strong>CSC Service Center</strong><p className="muted">{user.role === 'service' ? 'CSC Service Portal' : 'Customer Portal'}</p></div></div>
-      <div className="actions"><span>{user.email}</span><button className="button secondary" onClick={() => void logout()} disabled={pending}><DoorOpen size={17} />Sign out</button></div>
-    </header>
-    <main className="content pilot-content">
-      {error && <p role="alert" className="notice">{error}</p>}
-      <WorkspaceMonitoring user={user} onExpired={expired} />
-    </main>
-  </div>
+  const preferences = usePreferences(user ? user.role + '.' + user.email : undefined)
+  const { language, density, palette, corners, identity } = preferences.value
+  if (user) {
+    const service = user.role === 'service'
+    const pages = service ? servicePages : workspaceCustomerPages
+    const home = service ? preferences.value.home : 'monitoring'
+    const [, requested, selected, section] = route.split('/')
+    const page = pages.includes(requested) ? requested : home
+    const label = routes.find(item => item.id === page)?.label ?? page
+    const tenant = service ? selected : undefined
+    return <PreferencesContext.Provider value={preferences.value}><div data-palette={palette} data-corners={corners} className={'app-shell ' + density + (mobileMenu ? ' mobile-open' : '')}>
+      <a className="skip" href="#content" onClick={event => { event.preventDefault(); document.getElementById('content')?.focus() }}>Skip to content</a>
+      {mobileMenu && <button className="mobile-backdrop" type="button" aria-label="Close navigation" onClick={() => setMobileMenu(false)} />}
+      <Sidebar page={page} pages={pages} home={home} portal={service ? 'CSC Service Portal' : 'Customer Portal'}
+        maintenance={maintenance} close={() => setMobileMenu(false)} />
+      <div className="workspace">
+        <header className="topbar">
+          <div className="breadcrumb">
+            <button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setMobileMenu(true)}><Menu size={20} /></button>
+            <strong>{translate(language, label)}</strong>
+          </div>
+          <div className="actions">{identity !== 'hidden' && <span className="workspace-account"><b aria-hidden="true">{user.email.slice(0, 2).toUpperCase()}</b>{identity === 'short' ? user.email.split('@')[0] : user.email}</span>}
+            <button className="icon-button theme-toggle" aria-label={language === 'vi' ? 'Đổi giao diện sáng tối' : 'Toggle dark mode'}
+              onClick={() => preferences.update({ ...preferences.value, theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' })}>
+              <Moon size={19} /><Sun size={19} />
+            </button>
+            {service && <TicketBell key={supportRevision} onExpired={expired} />}
+            <button className="button secondary signout" aria-label={translate(language, "Sign out")} onClick={() => void logout()} disabled={pending}><DoorOpen size={17} /><span>{translate(language, 'Sign out')}</span></button></div>
+        </header>
+        <main className="content pilot-content" id="content" tabIndex={-1}>
+          {error && <p role="alert" className="notice">{error}</p>}
+          {page === 'monitoring' ? <WorkspaceMonitoring key={tenant ?? ''} user={user} selected={tenant} onExpired={expired} />
+            : page === 'overview' || page === 'customers' ? <WorkspaceOverview directory={page === 'customers'} selected={page === 'customers' ? selected : undefined} section={section} onExpired={expired} />
+            : page === 'settings' ? <SupportSettings user={user} section={selected} customer={section} preferences={preferences} onExpired={expired} changed={() => setSupportRevision(value => value + 1)} />
+            : page === 'support' ? <TicketCenter service={service} selected={selected} onExpired={expired} />
+            : <><Heading title={label} subtitle="Module availability" />
+              <Panel title="Maintenance" action={<Badge>Maintenance</Badge>}>
+                <div className="panel-content"><Empty message="This module is scheduled for a later Beta release." />
+                  <a className="button secondary" href={href(home)}><Wrench size={16} />Back to {home}</a>
+                </div>
+              </Panel></>}
+        </main>
+      </div>
+    </div></PreferencesContext.Provider>
+  }
 
   return <main className="pilot-login">
     <div className="pilot-login-card">

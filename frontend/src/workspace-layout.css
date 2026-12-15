@@ -1,0 +1,155 @@
+/* Shared spacing for the authenticated workspace. */
+.app-shell[data-palette] {
+  --gutter:clamp(18px,2.5vw,40px);
+  --inset:clamp(18px,1.8vw,28px);
+  --space:20px;
+  --shadow:0 2px 5px #12254b05,0 6px 20px #12254b04;
+  font-family:"Segoe UI",Inter,system-ui,sans-serif;
+  line-height:1.5;
+}
+.app-shell[data-palette] .topbar { padding:12px var(--gutter); min-height:70px }
+.app-shell[data-palette] .topbar .actions { align-items:center; flex-wrap:nowrap; gap:12px }
+.app-shell[data-palette] .workspace-account { display:inline-flex; align-items:center; gap:9px; font-size:13px; font-weight:550 }
+.workspace-account b { display:grid; place-items:center; width:32px; height:32px; border-radius:50%; color:var(--primary-text); background:var(--blue-tint); font-size:11px }
+.app-shell[data-palette] .button { min-height:39px; padding:9px 15px; border-radius:9px; line-height:1.35 }
+.app-shell[data-palette] .button.primary { background:var(--primary); color:white }
+.app-shell[data-palette] .button.primary:hover { background:color-mix(in srgb,var(--primary),black 12%) }
+.pilot-content.content { max-width:1580px; padding:30px var(--gutter) 80px; overflow-wrap:anywhere }
+.pilot-content .page-heading { align-items:center; margin-bottom:24px; gap:18px }
+.pilot-content .page-heading h1 { font-size:clamp(25px,2.1vw,32px); letter-spacing:-.032em; line-height:1.25 }
+.pilot-content .page-heading p { margin-top:5px; font-size:14px }
+.pilot-content :where(.panel,.kpi,.queue-controls,.hero,.scope-strip) { border-radius:15px }
+.pilot-content .panel { margin-bottom:var(--space); padding-bottom:1px }
+.pilot-content .panel-head { padding:var(--inset) var(--inset) 0; align-items:center; flex-wrap:wrap; gap:14px }
+.pilot-content .panel-head h2 { font-size:17px; font-weight:680; letter-spacing:-.018em }
+.pilot-content .panel-head p { font-size:13px; line-height:1.55; margin-top:5px }
+.pilot-content .panel-content, .pilot-content .empty { padding:18px var(--inset) var(--inset); min-width:0 }
+.pilot-content .panel-content + .panel-content { padding-top:0 }
+.pilot-content .filters { padding:18px var(--inset); gap:14px; align-items:end }
+.pilot-content .filters + .panel-content { padding-top:4px }
+.pilot-content .filters label { flex:1 1 170px; min-width:0 }
+.pilot-content .form-stack { grid-template-columns:minmax(0,1fr); gap:18px }
+.pilot-content :is(.form-stack,.actions,.filters,.preference-grid) label { min-width:0; font-size:13px; font-weight:600; gap:7px }
+.pilot-content :is(select,input:not([type=checkbox]),textarea) { width:100%; min-height:41px; padding:9px 12px; border-radius:9px; font-weight:400; font-size:14px; text-overflow:ellipsis; border-color:color-mix(in srgb,var(--border),var(--muted) 16%) }
+.pilot-content textarea { resize:vertical; line-height:1.6 }
+.pilot-content :is(select,input,textarea):focus { border-color:var(--primary); outline:3px solid color-mix(in srgb,var(--primary),transparent 85%) }
+.pilot-content .actions { align-items:center; gap:12px; min-width:0 }
+.pilot-content .support-fields .actions label { flex:1 1 155px }
+.pilot-content .panel > .table-wrap, .pilot-content .panel > .vm-scroll { margin:18px var(--inset) var(--inset) }
+.pilot-content .table-wrap { border:1px solid var(--border); border-radius:11px; min-width:0 }
+.pilot-content table { font-size:13px; overflow-wrap:normal }
+.pilot-content th { border:0; font-size:12px; letter-spacing:.015em }
+.pilot-content :is(th,td) { padding:13px 16px }
+.pilot-content td { min-width:90px }
+.pilot-content tbody tr:hover { background:var(--blue-tint) }
+.pilot-content .tabs { margin-bottom:var(--space); gap:5px; border:1px solid var(--border); background:var(--surface); border-radius:12px; padding:6px }
+.pilot-content .tabs a { border:none; padding:10px 15px; font-size:13px; border-radius:8px; color:var(--muted); font-weight:600 }
+.pilot-content .tabs a:hover { background:var(--surface-muted) }
+.pilot-content .tabs a[aria-current] { color:var(--primary-text); background:var(--blue-tint) }
+.pilot-content .kpi-grid,.pilot-content .customer-grid { gap:18px; margin-bottom:var(--space) }
+.pilot-content .customer-grid { margin-bottom:0 }
+.pilot-content .kpi,.pilot-content .workspace-card { padding:var(--inset); border-radius:14px }
+.pilot-content .workspace-card h3 { font-size:18px; margin-top:14px }
+.pilot-content .workspace-card dl div { font-size:13px; padding-block:2px }
+.pilot-content .workspace-card footer { padding-top:16px; font-size:13px }
+.pilot-content .workspace-card:hover { background:var(--surface-muted); box-shadow:0 6px 16px #243d7410 }
+.pilot-content .preference-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:22px }
+.pilot-content .scope-strip { padding:var(--inset); gap:18px; margin:0 0 var(--space) }
+.pilot-content .metric-deck > div { padding-block:22px }
+.pilot-content .notice { margin:0 0 18px; padding:14px 18px }
+.pilot-content .panel > .notice { margin:var(--inset) }
+.pilot-content .form-stack > .notice { margin:0 }
+.pilot-content .trend-grid article { padding:18px }
+.pilot-content .trend-grid small { margin-top:4px }
+.pilot-content .queue-controls { gap:16px; padding:14px var(--inset); margin-bottom:var(--space) }
+.pilot-content .queue-controls .actions { gap:6px }
+.pilot-content .queue-controls .button { border:0; padding:9px 12px; color:var(--muted); background:transparent }
+.pilot-content .queue-controls .button:is(:hover,[aria-pressed=true]) { background:var(--blue-tint); color:var(--primary-text) }
+.pilot-content .queue-controls label { font-weight:600; gap:12px }
+.pilot-content .queue-controls select { width:clamp(180px,18vw,300px) }
+.pilot-content .queue-panel { display:grid; grid-template-columns:minmax(0,1fr); padding:var(--inset); gap:18px }
+.pilot-content .queue-panel :is(.panel-head,.panel-content) { padding:0 }
+.pilot-content .queue-panel .actions { justify-content:space-between }
+.queue-search { display:flex; position:relative; align-items:center; min-width:0; color:var(--muted) }
+.queue-search svg { position:absolute; left:13px }
+.pilot-content .queue-search input:not([type=checkbox]) { padding-left:38px; background:var(--surface-muted) }
+.pilot-content .ticket-list { margin-inline:calc(-1 * var(--inset)); border-bottom:1px solid var(--border) }
+.pilot-content .ticket-list a { display:grid; grid-template-columns:74px minmax(0,1fr) 105px 86px 104px 16px; padding:18px var(--inset); gap:14px; align-items:center }
+.pilot-content .ticket-list a:hover,.pilot-content .ticket-list a.active { background:var(--blue-tint); box-shadow:inset 3px 0 var(--primary) }
+.ticket-ref { color:var(--primary-text); font-weight:650; font-size:13px; font-variant-numeric:tabular-nums }
+.pilot-content .ticket-list strong { font-size:15px; font-weight:630 }
+.pilot-content .ticket-list :is(small,time,svg) { color:var(--muted); font-size:13px }
+.pilot-content .ticket-state { text-transform:capitalize; font-size:13px; color:var(--teal-ink); font-weight:600 }
+.pilot-content .badge { padding:5px 10px; font-size:12px; border-radius:20px; max-width:100%; white-space:normal; overflow-wrap:anywhere }
+.pilot-content .badge i { flex:none }
+.pilot-content .ticket-detail { grid-template-columns:minmax(300px, .85fr) minmax(0,1.45fr); gap:var(--space) }
+.ticket-detail .ticket-list a { grid-template-columns:minmax(0,1fr) auto; gap:6px 10px }
+.ticket-detail .ticket-subject { grid-column:1/-1; grid-row:2 }
+.ticket-detail .ticket-list :is(svg,time,.ticket-state) { display:none }
+.ticket-detail .ticket-list .badge { justify-self:end }
+.ticket-options { background:var(--surface-muted); padding:14px 16px; border:1px solid var(--border); border-radius:11px }
+.ticket-options summary { font-weight:600; color:var(--primary-text) }
+.ticket-options .phase-box { margin:14px 0; padding:0 0 14px; border:none; border-radius:0; border-bottom:1px solid var(--border) }
+.pilot-content .conversation article { padding:18px; background:var(--surface-muted); border-radius:12px; line-height:1.65 }
+.pilot-content .conversation article.internal { background:var(--violet-tint) }
+.pilot-content .conversation header { font-size:12px; color:var(--muted); gap:10px; margin-bottom:10px }
+@media(min-width:1100px){
+ .inbox-wide .queue-panel { grid-template-columns:minmax(0,1fr) minmax(280px,34%); align-items:center }
+ .inbox-wide .queue-panel > :not(.panel-head,.queue-search) { grid-column:1/-1 }
+}
+@media(max-width:1100px){
+ .pilot-content .ticket-detail { grid-template-columns:minmax(0,1fr) }
+ .ticket-detail .queue-panel { order:2 }
+ .pilot-content .ticket-list a { grid-template-columns:minmax(0,1fr) auto; gap:7px }
+ .ticket-list .ticket-subject { grid-column:1/-1; grid-row:2 }
+ .ticket-list .badge { justify-self:end }
+ .ticket-list svg { display:none }
+ .ticket-list time { text-align:right }
+ .pilot-content .queue-controls label, .pilot-content .queue-controls select { width:100% }
+}
+@media(max-width:780px){
+ .app-shell[data-palette] { --space:16px; --inset:16px; --gutter:14px }
+ .app-shell[data-palette] .workspace-account { display:none }
+ .app-shell[data-palette] .topbar .actions { gap:4px }
+ .app-shell[data-palette] .topbar { min-height:60px; padding:9px 12px }
+ .app-shell[data-palette] .topbar .button { padding:8px 10px }
+ .pilot-content.content { padding-top:22px }
+ .pilot-content .page-heading { margin-bottom:18px; gap:14px }
+ .pilot-content .kpi-grid.three,.pilot-content .customer-grid { grid-template-columns:minmax(0,1fr); gap:12px }
+ .pilot-content .tabs,.pilot-content .queue-controls .actions { flex-wrap:nowrap; overflow-x:auto; white-space:nowrap; scrollbar-width:thin }
+ .pilot-content .queue-controls .button { flex:none }
+ .pilot-content .queue-controls label { display:grid; min-width:0 }
+ .pilot-content .workspace-card,.pilot-content .kpi { padding:18px }
+ .pilot-content .panel-head { align-items:start }
+ .pilot-content .scope-strip label { min-width:0; flex:1 1 100% }
+ .pilot-content .scope-strip span { white-space:normal; min-width:76px }
+ .pilot-content .hero { padding:22px }
+ .pilot-content .hero-copy { max-width:100% }
+ .pilot-content .filters { gap:12px }
+}
+@media(max-width:560px){
+ .app-shell[data-palette] .signout span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+ .pilot-content .metric-deck>div { padding:14px 6px }
+ .pilot-content .metric-deck strong { font-size:12px }
+ .pilot-content .meter h2 { font-size:17px }
+ .pilot-content .panel-head h2 { font-size:16px }
+ .pilot-content .panel-head .button { padding:8px 10px }
+}
+
+.pilot-content .kpi p,.pilot-content .workspace-card p { font-size:13px }
+.pilot-content .kpi small { font-size:12px }
+.pilot-content .ticket-detail .queue-panel { align-self:start }
+@media(max-width:780px) {
+ .pilot-content .tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); white-space:normal; text-align:center }
+ .pilot-content .tabs a { display:grid; align-items:center; padding:8px 3px; font-size:12px }
+ .pilot-content .queue-controls .actions { width:100%; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:3px }
+ .pilot-content .queue-controls .button { flex-direction:column; font-size:12px; padding:8px 0; gap:5px }
+ .pilot-content .scope-strip { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px }
+ .pilot-content .scope-strip :is(label,button) { grid-column:1/-1; width:100% }
+ .pilot-content .scope-strip span { font-size:12px; padding-left:12px }
+ .pilot-content .overview-hero { background-image:linear-gradient(90deg,#09132cf5,#09132c80),url('./art/overview-infrastructure.jpg') }
+}
+@media(max-width:360px) {
+ .pilot-content .queue-controls .button { font-size:11px }
+ .pilot-content .tabs { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}

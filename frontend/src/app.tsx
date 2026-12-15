@@ -2,7 +2,8 @@ import { Bell, ChevronDown, ChevronRight, CircleHelp, Command, Headset, Menu, Mo
 import { useEffect, useState, type ReactNode } from 'react'
 import { alerts, loadTickets, portalCustomerId, saveTickets, scopeTickets, type Portal, type Ticket, trend } from './demo.ts'
 import { loadCustomers, saveCustomers } from './customer-onboarding.ts'
-import { customerRoutes, href, navigation, routes } from './navigation.ts'
+import { customerRoutes, href, routes } from './navigation.ts'
+import { Sidebar } from './sidebar.tsx'
 import { Assistant, Contracts, Knowledge, Reports, Settings, Topology, type Message } from './modules.tsx'
 import { Assets, Customers, Incidents, Monitoring } from './operations.tsx'
 import { Overview } from './overview.tsx'
@@ -110,7 +111,7 @@ export function App() {
     case 'overview': {
       const filtered = scope ? visibleCustomers.filter(customer => customer.id === scope) : visibleCustomers
       content = <Overview customers={filtered} tickets={visibleTickets.filter(ticket => !scope || ticket.customerId === scope)}
-        range={range} setRange={setRange} theme={theme} scoped={scoped} />
+        range={range} setRange={setRange} theme={theme} scoped={scoped} fleet={!scope} />
       break
     }
     case 'customers': content = <Customers list={visibleCustomers} selected={selected} tab={tab} tickets={visibleTickets} save={(next, message) => {
@@ -133,17 +134,8 @@ export function App() {
   return <div className={'app-shell' + (collapsed ? ' collapsed' : '') + (mobileMenu ? ' mobile-open' : '')}>
     <a className="skip" href="#content" onClick={event => { event.preventDefault(); document.getElementById('content')?.focus() }}>Skip to content</a>
     {mobileMenu && <button className="mobile-backdrop" type="button" aria-label="Close navigation" onClick={() => setMobileMenu(false)} />}
-    <aside className="sidebar">
-      <a className="brand" href={href('overview')} onClick={() => setMobileMenu(false)}><span className="brand-mark"><ShieldCheck size={22} /></span><span><strong>CSC Service Center</strong><small>{scoped ? 'Customer Portal' : 'Service Operations'}</small></span></a>
-      <nav aria-label="Primary navigation">{navigation.map(group => {
-        const items = group.items.filter(item => !scoped || customerRoutes.includes(item.id))
-        if (!items.length) return null
-        return <div className="nav-group" key={group.title}><p>{group.title}</p>{items.map(({ id, label, icon: Icon }) =>
-          <a className={page === id ? 'selected' : ''} aria-current={page === id ? 'page' : undefined} title={collapsed ? label : undefined} href={href(id)} key={id} onClick={() => setMobileMenu(false)}>
-            <Icon size={18} /><span>{label}</span>{page === id && <i />}</a>)}</div>
-      })}</nav>
-      <div className="sidebar-footer"><span className="demo-status"><i />Demo workspace</span><small>Beta v0.1</small></div>
-    </aside>
+    <Sidebar page={page} pages={scoped ? customerRoutes : routes.map(item => item.id)} portal={scoped ? 'Customer Portal' : 'Service Operations'}
+      home="overview" collapsed={collapsed} demo close={() => setMobileMenu(false)} />
     <div className="workspace">
       <header className="topbar">
         <div className="breadcrumb">

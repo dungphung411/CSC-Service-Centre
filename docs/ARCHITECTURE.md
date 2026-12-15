@@ -36,4 +36,14 @@ Zabbix phụ trách thu thập và lưu lịch sử giám sát. Zammad phụ tr�
 
 Hai màn hình login dùng chung API workspace và PostgreSQL. Backend xác định quyền từ phiên đã lưu. Customer Portal đọc dữ liệu theo tenant gắn với tài khoản. CSC Service có quyền cấu hình Monitoring. Backend kiểm tra URL, host group và token theo cấu hình riêng cho từng tenant, sau đó trả host, metric và dữ liệu lịch sử cho portal.
 
-Build mặc định và Vite dev đều mở workspace xác thực. Bộ 12 màn hình mẫu chạy qua lệnh dev riêng và dùng fixtures. Workspace xác thực chỉ mở các tính năng đã nối backend.
+Build mặc định và Vite dev đều mở workspace xác thực. Bộ 12 màn hình mẫu chạy qua lệnh dev riêng và dùng fixtures.
+
+## Workspace điều hướng Beta
+
+Portal CSC Service dùng cấu hình sidebar chung với demo. Workspace đã xác thực hiển thị Overview và Customers từ danh sách tenant của backend, cùng Monitoring từ nguồn Zabbix tương ứng. Đường dẫn Customers → Monitoring chọn tenant theo danh sách được API trả về. Customer Portal giữ phạm vi tenant do phiên xác thực cấp. Các route chờ tích hợp hiển thị Maintenance.
+
+Customers · 14/12/2026. POST /api/v1/workspace/tenants yêu cầu phiên service và kiểm tra origin. Hồ sơ và tài khoản khách tùy chọn dùng chung giao dịch PostgreSQL.
+
+14/12/2026 · Monitoring hỗ trợ nhập token theo khách hàng từ GUI, tải hostgroup.get và lưu token mã hóa trong PostgreSQL. Khóa riêng nằm trên máy backend. Cấu hình môi trường cũ vẫn dùng được. Cần xác minh trên Zabbix thật.
+
+14/12/2026 · Monitoring → Hosts → chọn host để xem CPU, RAM, dung lượng, VM, LXC, quorum, IP node và lưu lượng theo interface. Bấm số liệu để xem lịch sử. Dữ liệu phụ thuộc template Zabbix Proxmox VE by HTTP và các item net.if.in/out. Dấu gạch ngang thể hiện thiếu mẫu hoặc item không được hỗ trợ.

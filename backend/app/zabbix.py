@@ -2,6 +2,7 @@ import ipaddress
 import json
 import math
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
@@ -43,6 +44,31 @@ class Target:
     endpoint: str
     group_id: str
     token: str = field(repr=False)
+
+
+def ui_target(endpoint, group, token, allow_http):
+    match = re.fullmatch(
+        r"(https?)://([0-9.]+)(?::(80|443|8080|8443))?((?:/[\w-]+)*/api_jsonrpc\.php)",
+        endpoint, re.ASCII,
+    )
+    if not match:
+        raise HTTPException(422, "Use a private IPv4 Zabbix API URL ending in /api_jsonrpc.php.")
+    scheme, host, port, path = match.groups()
+    try:
+        address = ipaddress.IPv4Address(host)
+    except ValueError:
+        raise HTTPException(422, "Invalid IPv4 address.") from None
+    if not any(address in ipaddress.ip_network(net) for net in (
+        "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"
+    )):
+        raise HTTPException(403, "Use a private network address.")
+    if scheme == "http" and not allow_http:
+        raise HTTPException(422, "Confirm HTTP access on a trusted private network.")
+    if not re.fullmatch(r"[!-~]{1,512}", token):
+        raise HTTPException(422, "Check the API token.")
+    default = "443" if scheme == "https" else "80"
+    suffix = f":{port}" if port and port != default else ""
+    return Target(f"{scheme}://{host}{suffix}{path}", group, token)
 
 
 def load_object(name: str) -> dict:
@@ -120,7 +146,7 @@ def list_hosts(target: Target, host_id: str | None = None):
     params = {
         "groupids": [target.group_id],
         "output": ["hostid", "host", "name", "status"],
-        "selectInterfaces": ["type", "main", "available"],
+        "selectInterfaces": ["type", "main", "available", "ip", "dns", "useip"],
         "limit": 101,
         "sortfield": "host",
     }
@@ -134,6 +160,10 @@ def list_hosts(target: Target, host_id: str | None = None):
             "id": str(host["hostid"]),
             "name": str(host.get("name") or host["host"]),
             "hostname": str(host["host"]),
+            "addresses": sorted({
+                str(interface.get("ip" if str(interface.get("useip")) == "1" else "dns") or "")
+                for interface in host.get("interfaces", []) if isinstance(interface, dict)
+            } - {"", "0.0.0.0"}),
             "status": host_status(host),
         }
         for host in hosts if "hostid" in host and "host" in host
@@ -156,14 +186,42 @@ def list_items(target: Target, host_id: str, item_id: str | None = None):
         raise HTTPException(404, "Host is outside the configured group.")
     params = {
         "hostids": [host_id],
-        "output": ["itemid", "name", "key_", "units", "value_type", "lastclock", "lastvalue"],
+        "output": ["itemid", "name", "key_", "units", "value_type", "lastclock", "lastvalue", "state"],
         "filter": {"status": "0", "value_type": ["0", "3"]},
         "sortfield": "name",
         "limit": 201,
     }
     if item_id:
         params["itemids"] = [item_id]
-    return records(target, "item.get", params)
+    rows = records(target, "item.get", params)
+    if item_id or len(rows) <= 200:
+        return rows
+    # Prioritize summary items even when guest metrics fill the first page.
+    params.update(searchByAny=True, startSearch=True, search={"key_": [
+        "proxmox_ve.cluster.", "proxmox_ve.node.cpu", "proxmox_ve.node.mem",
+        "proxmox_ve.node.max", "proxmox_ve.node.disk[", "proxmox_ve.node.uptime",
+        "proxmox_ve.node.status", "system.cpu.", "vm.memory.", "vfs.fs.size[/,",
+        "net.if.in[", "net.if.out[", "system.uptime",
+    ]})
+    priority = records(target, "item.get", params)
+    return list({row["itemid"]: row for row in priority + rows}.values())
+
+
+def node_addresses(target: Target, host_id: str):
+    rows = records(target, "item.get", {
+        "hostids": [host_id], "output": ["key_", "lastvalue", "lastclock"],
+        "filter": {"status": "0", "state": "0"}, "limit": 100,
+        "search": {"key_": "proxmox_ve.node.ip["}, "startSearch": True,
+    })
+    addresses = {}
+    for row in rows:
+        match = re.fullmatch(r"proxmox_ve\.node\.ip\[([^,\]]+)\]", row.get("key_", ""))
+        if match and str(row.get("lastclock", "0")) != "0":
+            try:
+                addresses[match[1]] = str(ipaddress.ip_address(row.get("lastvalue", "")))
+            except ValueError:
+                continue
+    return addresses
 
 
 def serialize_item(item: dict):
@@ -173,6 +231,7 @@ def serialize_item(item: dict):
         "units": str(item.get("units") or ""),
         "lastClock": int(clock) if clock.isdigit() else 0,
         "lastValue": str(item.get("lastvalue") or ""),
+        "unsupported": str(item.get("state")) == "1",
     }
 
 

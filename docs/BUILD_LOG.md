@@ -1,5 +1,32 @@
 # Build log
 
+## 14/12/2026 — Support và Settings Zammad
+
+Thêm backend/app/support.py, zammad.py, cấu hình PostgreSQL và frontend/src/workspace-support.tsx. Xem Use-agent/README.md để thiết lập. Build và lint frontend, Ruff, 22 pytest, 7 unit test và 4 Playwright workspace đạt. Có cảnh báo kích thước bundle. Kiểm tra mã hóa dùng khóa tạm, các bài kiểm tra nghiệp vụ dùng API mô phỏng. Chưa kiểm tra Compose, PostgreSQL và Zammad thật. Cần xác minh quyền, hai tổ chức và kênh email trên server pilot.
+
+## 14/12/2026 — Monitoring Proxmox
+
+Thêm host-summary.tsx, nối workspace-monitoring và bổ sung IP, trạng thái item, ưu tiên metric tổng hợp trong zabbix.py và workspace_api.py. Build, lint, Ruff, 16 pytest và 3 Playwright workspace đạt. Có cảnh báo chunk lớn. Dữ liệu thử dùng API mô phỏng. Cần đối chiếu key, đơn vị và IP với cụm thật.
+
+## 14/12/2026 — Monitoring theo khách hàng
+
+Thêm chọn nhóm Zabbix qua API, lưu token mã hóa và volume khóa cho Compose. Kiểm tra đạt 16 pytest, Ruff, lint, build và 3 Playwright workspace dùng API mô phỏng. Build cảnh báo kích thước chunk. Chưa cài được cryptography trong môi trường kiểm thử, cần xác minh mã hóa, ghi và đọc lại trên PostgreSQL cùng Zabbix thật và chạy Compose.
+
+## 14/12/2026 — Windows dùng database có sẵn
+
+Rút gọn README và cập nhật .env.example, backend/local.mjs, app/main.py, app/workspace_db.py. API và readiness dùng chung cấu hình PostgreSQL. Kiểm tra truyền host, port và Redis URL với cấu hình mẫu qua mô phỏng tiến trình Python và git diff --check đạt. Chưa kiểm tra kết nối thật do thiếu Python khả dụng.
+
+## 14/12/2026 — Build local Windows và đóng gói Beta
+
+README tách Windows source và server Compose. Thêm backend/local.mjs và docker-compose.local.yml. Dockerfile frontend sử dụng npm ci, hai .dockerignore loại file môi trường và log, web kiểm tra readiness qua Nginx. Đã kiểm tra cú pháp Node, mô phỏng gọi Uvicorn và CLI với .env.example, parse YAML hai file, kiểm tra liên kết README và git diff --check. Cần chạy Compose config, build container và kiểm tra DB/API thực tế trên máy có Docker và Python 3.12.
+
+## 14/12/2026 — Sidebar Beta và Overview
+
+- Dùng chung sidebar 12 mục cho CSC Service workspace và demo. Workspace mở Overview theo mặc định, hiển thị danh sách tenant và liên kết sang đúng khách hàng trong Monitoring. Support và các route chờ tích hợp có màn hình Maintenance. Demo giữ thao tác tạo khách hàng, nhập inventory, xem cảnh báo, tạo và phản hồi ticket.
+- Thêm ảnh minh họa Overview và chỉ hiện lịch sử mẫu khi xem toàn bộ fleet. Workspace hiển thị số tenant và kết nối đã lưu từ API, cùng trạng thái chờ Zammad cho số ticket.
+- Đạt lint, 7/7 unit test, typecheck và build production. Build còn cảnh báo kích thước chunk. Chromium chạy đạt 7/7 luồng Playwright, với hai luồng workspace dùng API mô phỏng. Kiểm tra thêm bản build có 12 link và trang Support Maintenance, cũng như Overview ở 1440 px và 390 px.
+- Chưa chạy Compose trên máy làm việc hoặc kết nối PostgreSQL/Zabbix/Zammad thật. Dữ liệu cần để chạy pilot được liệt kê trong `docs/PRODUCT_FLOWS.md`.
+
 ## 11/12/2026 · Phase 01 và Phase 02 · Beta v0.1
 
 ### Phạm vi đã triển khai
@@ -61,3 +88,9 @@ Cài gói trên máy có quyền truy cập registry và tạo lockfile. Chạy 
 
 - Vite và Compose đọc `CSC_WEB_BIND_HOST` để bind web. Xác thực backend cho phép một origin HTTP trên IPv4 riêng khi bật `CSC_DEV_ALLOW_LAN_HTTP=1`. Hướng dẫn cấu hình nằm trong [DEV_SETUP.md](DEV_SETUP.md#truy-cập-dev-qua-ip-server).
 - Lint, build và 7/7 unit test frontend đạt. Vite phục vụ HTML qua IP ngoài loopback ở cổng 5173, đồng thời proxy giữ đúng Origin khi chuyển request tới API mô phỏng. Chưa chạy pytest hoặc kiểm tra Compose và đăng nhập trên server.
+
+Customers · 14/12/2026. Đã thêm form Add Customer và POST /api/v1/workspace/tenants. Lint, build, 7 unit test và 3 Playwright workspace đạt với API mô phỏng. Build cảnh báo chunk lớn. Chưa chạy pytest, Compose và kiểm tra ghi PostgreSQL thật do thiếu runtime.
+
+## 2026-12-14 · Workspace settings
+
+Added browser preferences scoped to CSC Service accounts, shared navigation translations and monitoring defaults. Persisted the last validated Zammad catalog alongside encrypted connection settings. Added reload coverage for organization mapping, groups, notifications, acknowledgement, language and theme.
