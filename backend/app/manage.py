@@ -3,7 +3,7 @@ import os
 import re
 from getpass import getpass
 
-from .workspace_db import connect, hash_password, initialize
+from .workspace_db import connect, hash_password, initialize, initialize_support_admin
 
 
 def main():
@@ -49,11 +49,18 @@ def main():
     if not 8 <= len(password) <= 128 or password != getpass("Repeat password: "):
         raise SystemExit("Passwords must match and be 8–128 characters.")
     with connect() as db:
+        db.execute("SELECT pg_advisory_xact_lock(734104)")
+        if args.role == "customer" and db.execute(
+            "SELECT 1 FROM pilot_users WHERE tenant_slug=%s", (args.tenant,)
+        ).fetchone():
+            raise SystemExit("Use User Login Management to replace the existing customer login.")
         created = db.execute(
             """INSERT INTO pilot_users (email, password_hash, role, tenant_slug)
                VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING""",
             (email, hash_password(password), args.role, args.tenant),
         ).rowcount
+        if created and args.role == "service":
+            initialize_support_admin(db)
     if not created:
         raise SystemExit("Account already exists.")
     print("Account created.")

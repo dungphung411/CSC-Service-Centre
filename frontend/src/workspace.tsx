@@ -1,3 +1,4 @@
+import { Incidents } from './workspace-operations.tsx'
 import './workspace-layout.css'
 import { PreferencesContext, translate, usePreferences } from './preferences.ts'
 import { Moon, Sun, DoorOpen, Headset, Menu, RefreshCw, ShieldCheck, Users, Wrench } from 'lucide-react'
@@ -43,7 +44,7 @@ function currentRole(): Role {
 
 const servicePages = routes.map(item => item.id)
 const workspaceCustomerPages = ['monitoring', 'support']
-const maintenance = servicePages.filter(id => !['overview', 'customers', 'monitoring', 'support', 'settings'].includes(id))
+const maintenance = servicePages.filter(id => !['overview', 'customers', 'monitoring', 'incidents', 'support', 'settings'].includes(id))
 
 export function WorkspaceApp() {
   const [portal, setPortal] = useState(currentRole)
@@ -141,7 +142,8 @@ export function WorkspaceApp() {
           {page === 'monitoring' ? <WorkspaceMonitoring key={tenant ?? ''} user={user} selected={tenant} onExpired={expired} />
             : page === 'overview' || page === 'customers' ? <WorkspaceOverview directory={page === 'customers'} selected={page === 'customers' ? selected : undefined} section={section} onExpired={expired} />
             : page === 'settings' ? <SupportSettings user={user} section={selected} customer={section} preferences={preferences} onExpired={expired} changed={() => setSupportRevision(value => value + 1)} />
-            : page === 'support' ? <TicketCenter service={service} selected={selected} onExpired={expired} />
+            : page === 'incidents' && service ? <Incidents key={selected} selected={selected} onExpired={expired}/>
+            : page === 'support' ? <TicketCenter key={section} service={service} incidentId={service && selected==='new'?section:undefined} selected={selected} onExpired={expired} />
             : <><Heading title={label} subtitle="Module availability" />
               <Panel title="Maintenance" action={<Badge>Maintenance</Badge>}>
                 <div className="panel-content"><Empty message="This module is scheduled for a later Beta release." />

@@ -1,3 +1,7 @@
+import base64
+import binascii
+import struct
+import zlib
 import hashlib
 import os
 import re
@@ -7,6 +11,8 @@ from time import time
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
+from psycopg.errors import UniqueViolation
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from . import workspace_db as db
@@ -30,7 +36,34 @@ class CustomerLogin(BaseModel):
     password: SecretStr
 
 
+# The browser sends a 192x192 RGBA raster. Never serve user-supplied file bytes.
+LOGO_SIZE = 192
+
+
+class LogoInput(BaseModel):
+    logo: str = Field(max_length=196608)
+
+
+def encode_logo(value: str) -> bytes:
+    try:
+        pixels = base64.b64decode(value, validate=True)
+    except (ValueError, binascii.Error):
+        raise HTTPException(422, "Invalid logo data.") from None
+    stride = LOGO_SIZE * 4
+    if len(pixels) != stride * LOGO_SIZE:
+        raise HTTPException(422, "Invalid logo size.")
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    header = struct.pack(">IIBBBBB", LOGO_SIZE, LOGO_SIZE, 8, 6, 0, 0, 0)
+    rows = b"".join(b"\0" + pixels[i:i+stride] for i in range(0, len(pixels), stride))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
 class NewTenant(BaseModel):
+    logo: str | None = Field(default=None, max_length=196608)
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=120)
     slug: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,62}$")
@@ -72,7 +105,7 @@ def actor(request: Request):
         raise HTTPException(401, "Sign in to continue.")
     with db.connect() as connection:
         user = connection.execute(
-            """SELECT u.email, u.role, u.tenant_slug AS tenant FROM pilot_sessions s
+            """SELECT u.email, u.role, u.support_admin, u.tenant_slug AS tenant FROM pilot_sessions s
                JOIN pilot_users u ON u.email = s.email
                WHERE s.digest = %s AND s.expires_at > now()""",
             (digest,),
@@ -152,6 +185,114 @@ def logout(request: Request, response: Response):
                            secure=secure_cookie(), samesite="strict")
 
 
+class CustomerEdit(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+
+class ReplaceLogin(CustomerLogin):
+    previous: list[str] = Field(max_length=1000)
+
+
+tenant_write = [Depends(write_guard), Depends(service)]
+
+
+@router.get("/tenants/{tenant}/logo", dependencies=[Depends(service)])
+def get_logo(tenant: str):
+    with db.connect() as conn:
+        row = conn.execute("SELECT logo FROM pilot_tenants WHERE slug=%s", (tenant,)).fetchone()
+    if not row or not row["logo"]:
+        raise HTTPException(404, "Logo unavailable.")
+    return Response(bytes(row["logo"]), media_type="image/png", headers={
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+    })
+
+
+def set_logo(tenant, logo):
+    with db.connect() as conn:
+        result = conn.execute("UPDATE pilot_tenants SET logo=%s WHERE slug=%s", (logo, tenant))
+        if not result.rowcount:
+            raise HTTPException(404, "Customer unavailable.")
+    return {"hasLogo": logo is not None}
+
+
+@router.put("/tenants/{tenant}/logo", dependencies=tenant_write)
+def upload_logo(tenant: str, payload: LogoInput):
+    return set_logo(tenant, encode_logo(payload.logo))
+
+
+@router.delete("/tenants/{tenant}/logo", dependencies=tenant_write)
+def remove_logo(tenant: str):
+    return set_logo(tenant, None)
+
+
+@router.put("/tenants/{tenant}", dependencies=tenant_write)
+def edit_tenant(tenant: str, payload: CustomerEdit):
+    name = payload.name.strip()
+    if not name or "\x00" in name:
+        raise HTTPException(422, "Enter a customer name.")
+    with db.connect() as conn:
+        if not conn.execute("UPDATE pilot_tenants SET name=%s WHERE slug=%s", (name, tenant)).rowcount:
+            raise HTTPException(404, "Customer unavailable.")
+    return {"name": name}
+
+
+@router.delete("/tenants/{tenant}", dependencies=[Depends(write_guard)])
+def delete_tenant(tenant: str, user=Depends(service)):
+    with db.connect() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(734104)")
+        if not conn.execute("SELECT slug FROM pilot_tenants WHERE slug=%s FOR UPDATE", (tenant,)).fetchone():
+            raise HTTPException(404, "Customer unavailable.")
+        row = conn.execute("SELECT * FROM support_configuration FOR UPDATE").fetchone()
+        if row and tenant in row["mappings"]:
+            if not user.get("support_admin"):
+                raise HTTPException(403, "Ask a Zammad administrator to unmap this customer first.")
+            mappings = dict(row["mappings"])
+            del mappings[tenant]
+            conn.execute(
+                """INSERT INTO support_mapping_audit
+                (revision,actor,old_endpoint,new_endpoint,previous,current_mappings)
+                VALUES (%s,%s,%s,%s,%s,%s)""",
+                (row["revision"]+1, user["email"], row["endpoint"], row["endpoint"],
+                 Jsonb(row["mappings"]), Jsonb(mappings)),
+            )
+            conn.execute("UPDATE support_configuration SET mappings=%s, revision=revision+1",
+                         (Jsonb(mappings),))
+        conn.execute("DELETE FROM pilot_users WHERE tenant_slug=%s AND role='customer'", (tenant,))
+        conn.execute("DELETE FROM pilot_zabbix_connections WHERE tenant_slug=%s", (tenant,))
+        conn.execute("DELETE FROM pilot_tenants WHERE slug=%s", (tenant,))
+    return {"deleted": tenant}
+
+
+@router.put("/tenants/{tenant}/login", dependencies=tenant_write)
+def replace_login(tenant: str, payload: ReplaceLogin):
+    password = payload.password.get_secret_value()
+    email = payload.email.lower()
+    if not 8 <= len(password) <= 128 or not password.strip() or "\x00" in email:
+        raise HTTPException(422, "Check email and password length (8–128 characters).")
+    with PASSWORD_SLOTS:
+        digest = db.hash_password(password)
+    try:
+        with db.connect() as conn:
+            conn.execute("SELECT pg_advisory_xact_lock(734104)")
+            if not conn.execute("SELECT slug FROM pilot_tenants WHERE slug=%s FOR UPDATE", (tenant,)).fetchone():
+                raise HTTPException(404, "Customer unavailable.")
+            accounts = conn.execute(
+                "SELECT email FROM pilot_users WHERE tenant_slug=%s AND role='customer' FOR UPDATE",
+                (tenant,),
+            ).fetchall()
+            if sorted(payload.previous) != sorted(item["email"] for item in accounts):
+                raise HTTPException(409, "Login changed. Reload the customer profile.")
+            # Sessions reference email with ON DELETE CASCADE. A conflict rolls back the whole change.
+            conn.execute("DELETE FROM pilot_users WHERE tenant_slug=%s AND role='customer'", (tenant,))
+            conn.execute(
+                "INSERT INTO pilot_users(email,password_hash,role,tenant_slug) VALUES (%s,%s,'customer',%s)",
+                (email, digest, tenant),
+            )
+    except UniqueViolation:
+        raise HTTPException(409, "Email already in use.") from None
+    return {"email": email}
+
+
 @router.get("/tenants/{tenant}/accounts", dependencies=[Depends(service)])
 def tenant_accounts(tenant: str):
     with db.connect() as conn:
@@ -184,7 +325,7 @@ def reset_customer_password(tenant: str, payload: CustomerLogin):
 def tenants():
     with db.connect() as connection:
         return connection.execute(
-            """SELECT t.slug, t.name, c.endpoint, c.group_id AS "groupId"
+            """SELECT t.slug, t.name, (t.logo IS NOT NULL) AS "hasLogo", c.endpoint, c.group_id AS "groupId"
                FROM pilot_tenants t LEFT JOIN pilot_zabbix_connections c ON t.slug = c.tenant_slug
                ORDER BY t.name"""
         ).fetchall()
@@ -203,8 +344,8 @@ def create_tenant(payload: NewTenant):
             digest = db.hash_password(password)
     with db.connect() as connection:
         created = connection.execute(
-            "INSERT INTO pilot_tenants (slug, name) VALUES (%s, %s) ON CONFLICT DO NOTHING",
-            (payload.slug, name),
+            "INSERT INTO pilot_tenants (slug, name, logo) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+            (payload.slug, name, encode_logo(payload.logo) if payload.logo is not None else None),
         )
         if not created.rowcount:
             raise HTTPException(409, "Customer ID already exists. Choose another ID.")
@@ -216,7 +357,8 @@ def create_tenant(payload: NewTenant):
             )
             if not account.rowcount:
                 raise HTTPException(409, "Email already in use. Choose another email.")
-    return {"slug": payload.slug, "name": name, "endpoint": None, "groupId": None}
+    return {"slug": payload.slug, "name": name, "endpoint": None, "groupId": None,
+            "hasLogo": payload.logo is not None}
 
 
 def source_target(payload: Source, group: str):
@@ -319,6 +461,40 @@ def configured(tenant: str, user: dict):
     if not record:
         raise HTTPException(404, "Configure a Zabbix connection for this tenant first.")
     return stored_target(tenant, record)
+
+
+def topology_counts(ids, rows):
+    clusters = set()
+    nodes = set()
+    for row in rows:
+        host = str(row.get("hostid"))
+        if host not in ids:
+            continue
+        key = row.get("key_", "")
+        if key.startswith("proxmox_ve.cluster."):
+            clusters.add(host)
+        match = re.fullmatch(r'proxmox_ve\.node\.(?:status|cpu|mem|maxmem|uptime|ip)\[([^,\]]+)\]', key)
+        if match:
+            nodes.add((host, match[1].strip('"')))
+    sources = {host for host, _ in nodes}
+    return {"clusters": len(clusters), "nodes": len(nodes) if nodes and clusters <= sources else None}
+
+
+@router.get("/monitoring/{tenant}/inventory")
+def inventory(tenant: str, user=Depends(actor)):
+    target = configured(tenant, user)
+    hosts = zabbix.list_hosts(target)
+    ids = [host["id"] for host in hosts]
+    rows = zabbix.records(target, "item.get", {
+        "hostids": ids, "output": ["hostid", "key_"], "filter": {"status": "0"},
+        "search": {"key_": ["proxmox_ve.cluster.", "proxmox_ve.node.status[",
+                            "proxmox_ve.node.cpu[", "proxmox_ve.node.mem[",
+                            "proxmox_ve.node.maxmem[", "proxmox_ve.node.uptime[", "proxmox_ve.node.ip["]},
+        "startSearch": True, "searchByAny": True, "limit": 10001,
+    }) if ids else []
+    if len(rows) > 10000:
+        raise HTTPException(422, "Inventory exceeds the 10,000 item limit.")
+    return {"hosts": hosts, **topology_counts(ids, rows)}
 
 
 @router.get("/monitoring/{tenant}/clusters")

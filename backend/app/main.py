@@ -13,6 +13,9 @@ from redis import Redis
 
 from .workspace_api import app_origin, router as workspace_router
 from .support import router as support_router
+from . import automation
+from .operations import router as operations_router
+from .support_sync import router as sync_router
 from .workspace_db import connect, initialize as initialize_workspace
 
 PRIVATE_LAN_NETWORKS = tuple(
@@ -69,12 +72,20 @@ async def lifespan(_app: FastAPI):
                 os.getenv("CSC_DB_HOST"), os.getenv("CSC_DB_PORT", "5432"), attempt,
             )
             await asyncio.sleep(2)
-    yield
+    task = asyncio.create_task(automation.worker())
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 app = FastAPI(title="CSC Service Center", version="0.1.0", lifespan=lifespan)
 app.include_router(workspace_router)
 app.include_router(support_router)
+app.include_router(sync_router)
+app.include_router(operations_router)
+app.include_router(automation.router)
 
 
 @app.middleware("http")

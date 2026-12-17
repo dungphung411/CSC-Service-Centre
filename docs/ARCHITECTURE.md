@@ -47,3 +47,20 @@ Customers · 14/12/2026. POST /api/v1/workspace/tenants yêu cầu phiên servic
 14/12/2026 · Monitoring hỗ trợ nhập token theo khách hàng từ GUI, tải hostgroup.get và lưu token mã hóa trong PostgreSQL. Khóa riêng nằm trên máy backend. Cấu hình môi trường cũ vẫn dùng được. Cần xác minh trên Zabbix thật.
 
 14/12/2026 · Monitoring → Hosts → chọn host để xem CPU, RAM, dung lượng, VM, LXC, quorum, IP node và lưu lượng theo interface. Bấm số liệu để xem lịch sử. Dữ liệu phụ thuộc template Zabbix Proxmox VE by HTTP và các item net.if.in/out. Dấu gạch ngang thể hiện thiếu mẫu hoặc item không được hỗ trợ.
+
+
+## 2026-12-16 · Zammad manual mapping
+
+The single CSC support_configuration row retains encrypted credentials and the tenant-slug to Zammad organization ID map. Startup adds name, enabled and support_mapping_audit without resetting records. Under /api/v1/workspace/support, PUT /settings/mappings accepts revision and mappings. Additions validate against active organizations. Revocations work offline. GET /customers/{tenant}/integration reads link health. GET /tickets/{ticket_id}/articles/{article_id}/attachments/{file_id} verifies organization, article visibility and attachment membership before returning a bounded binary download.
+
+## 2026-12-16 · Zammad access
+
+GET and PUT /api/v1/workspace/support/access use CSC sessions, with origin checks on writes. pilot_users.support_admin controls settings and mapping. support_admin_votes handles initial selection. support_access_audit records changes. Zammad tokens remain independent.
+
+## 2026-12-16 · Customers and Support
+
+Customer inventory counts Zabbix host IDs with Proxmox cluster items, unique node keys per source and hosts with agent interfaces. Missing node coverage yields unknown. Customer login replacement is transactional. Legacy duplicates remain until explicit consolidation, with the partial unique index installed on startup once all duplicates are resolved.
+
+## Ticket synchronization
+
+Zammad remains authoritative. Signed webhook deliveries invalidate service queues via a cursor checked every five seconds while active. Customers use scoped REST polling only. The receiver stores delivery metadata and digests, excluding article bodies. Group routing and acknowledgment stay in Zammad. Customer submissions use web articles.

@@ -139,3 +139,8 @@ docker compose stop
 | Vite báo cổng đang dùng | Dừng web Compose hoặc tiến trình Vite cũ đang chiếm cổng |
 
 [Kiến trúc](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Quyết định kỹ thuật](docs/DECISIONS.md) · [Nhật ký kiểm thử](docs/BUILD_LOG.md)
+
+
+## 2026-12-16 · Zammad manual mapping
+
+Manage Zammad access in Settings → User. The sole Service account receives initial access. If several Service accounts exist without an administrator, all must select the same initial administrator. Keep at least one administrator. See Use-agent/README.md.

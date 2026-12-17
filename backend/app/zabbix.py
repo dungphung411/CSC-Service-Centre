@@ -164,6 +164,8 @@ def list_hosts(target: Target, host_id: str | None = None):
                 str(interface.get("ip" if str(interface.get("useip")) == "1" else "dns") or "")
                 for interface in host.get("interfaces", []) if isinstance(interface, dict)
             } - {"", "0.0.0.0"}),
+            "hasAgent": any(str(i.get("type")) == "1" for i in host.get("interfaces", [])
+                            if isinstance(i, dict)),
             "status": host_status(host),
         }
         for host in hosts if "hostid" in host and "host" in host

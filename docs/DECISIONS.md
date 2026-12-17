@@ -28,3 +28,8 @@ Customers · 14/12/2026. Tạo tài khoản CSC Service đầu tiên qua CLI. Nh
 14/12/2026 · Monitoring hỗ trợ nhập token theo khách hàng từ GUI, tải hostgroup.get và lưu token mã hóa trong PostgreSQL. Khóa riêng nằm trên máy backend. Cấu hình môi trường cũ vẫn dùng được. Cần xác minh trên Zabbix thật.
 
 14/12/2026 · Monitoring → Hosts → chọn host để xem CPU, RAM, dung lượng, VM, LXC, quorum, IP node và lưu lượng theo interface. Bấm số liệu để xem lịch sử. Dữ liệu phụ thuộc template Zabbix Proxmox VE by HTTP và các item net.if.in/out. Dấu gạch ngang thể hiện thiếu mẫu hoặc item không được hỗ trợ.
+
+
+## 2026-12-16 · Zammad manual mapping
+
+Keep one active endpoint and the existing JSONB map. The API checks unique organization values, tenant keys, revision and endpoint under a transaction lock. Database uniqueness constraints per connection remain deferred. Endpoint replacement clears old grants on confirmed save and retains audit history. PostgreSQL stores Zammad administration rights. A sole Service account is granted initial access. Multiple existing Service accounts must agree on the first administrator in Settings → User. Subsequent grants and revocations require an administrator. Catalog reads stop at an empty page or report an error after 100 nonempty pages. No synchronization with Zammad customer records.

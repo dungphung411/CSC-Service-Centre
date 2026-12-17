@@ -47,6 +47,7 @@ export function WorkspaceMonitoring({ user, onExpired, selected, settings = fals
         {!!tenants.length && <label>Customer<select value={tenant} onChange={event => { location.hash = (settings ? "#/settings/zabbix/" : "#/monitoring/") + event.target.value }}>
           {tenants.map(item => <option key={item.slug} value={item.slug}>{item.name}</option>)}
         </select></label>}
+        {!settings && active && <a className="button secondary" href={'#/incidents/'+tenant}>View incidents</a>}
         {!settings && active && !active.endpoint && <p>Connect this customer in Settings → Zabbix to start monitoring.</p>}
         {settings && active && <ConnectionForm key={active.slug} tenant={active} onExpired={onExpired}
           onSave={() => setRevision(value => value + 1)} />}

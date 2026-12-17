@@ -24,3 +24,12 @@ Customers · 14/12/2026. CSC Service có thể tạo hồ sơ và tùy chọn c�
 14/12/2026 · Monitoring hỗ trợ nhập token theo khách hàng từ GUI, tải hostgroup.get và lưu token mã hóa trong PostgreSQL. Khóa riêng nằm trên máy backend. Cấu hình môi trường cũ vẫn dùng được. Cần xác minh trên Zabbix thật.
 
 14/12/2026 · Monitoring → Hosts → chọn host để xem CPU, RAM, dung lượng, VM, LXC, quorum, IP node và lưu lượng theo interface. Bấm số liệu để xem lịch sử. Dữ liệu phụ thuộc template Zabbix Proxmox VE by HTTP và các item net.if.in/out. Dấu gạch ngang thể hiện thiếu mẫu hoặc item không được hỗ trợ.
+
+
+## 2026-12-16 · Zammad manual mapping
+
+Phase 05 in progress. Organization-first manual mapping, audit, customer integration status and authorized downloads implemented locally. Pending real API and PostgreSQL restart checks, Compose rebuild, light/dark responsive checks, full queue statistics and filters, upload and email automation verification.
+
+## 2026-12-16 · Zammad access
+
+Settings → User manages Zammad administration for existing Service accounts. Verify initial selection and revocation against isolated PostgreSQL. Broader role management remains pending.

@@ -198,3 +198,61 @@ Trong **Settings → UI & Theme**, chọn sáng, tối hoặc theo hệ thống,
 - **Virtual machines** đọc tối đa 500 item trạng thái QEMU của host đang chọn theo mẫu proxmox_ve.node.qemu.status. Kiểm tra discovery nếu chỉ thấy tổng VM. Trạng thái là mẫu mới nhất, xem cột thời gian trước khi kết luận.
 - **Support** mở tab Open. Kiểm tra thêm New để tiếp nhận yêu cầu mới. Pending, Closed và All dùng cho các hàng đợi khác. CSC Service lọc Organization trước khi phân trang. Ô tìm kiếm văn bản chỉ lọc trang hiện tại.
 - **Phase** là tiến độ dùng chung hiển thị trong CSC. Khi chưa có lựa chọn thủ công, hệ thống suy ra từ trạng thái đóng và các phản hồi công khai đã tải. Phản hồi khớp mẫu xác nhận hiện tại được xem là tự động. Sau khi CSC Service bấm Save phase, lựa chọn này được giữ đến khi cập nhật tiếp theo. Thao tác này không gửi email, chuyển người phụ trách hoặc đóng ticket trên Zammad. Khởi động lại backend để tạo bảng ticket_progress trên PostgreSQL.
+
+
+## 2026-12-16 · Zammad manual mapping
+
+Vào Settings → User → Zammad access để cấp và thu hồi quyền. Khi chỉ có một tài khoản Service ban đầu, CSC tự cấp quyền cho tài khoản đó. Nếu đã có nhiều tài khoản Service và chưa có quản trị viên, từng tài khoản phải chọn cùng một người rồi bấm Refresh. Tài khoản không còn sử dụng có thể làm bước khởi tạo bị kẹt. Sau đó chỉ quản trị viên được cấp hoặc thu hồi quyền, luôn giữ ít nhất một người. Quyền lưu trong PostgreSQL và có hiệu lực ở yêu cầu tiếp theo. Giữ nguyên khóa connections.key và volume PostgreSQL.
+
+1. Mở #/settings/zammad, nhập URL và token, Test Connection, chọn Product lines và Save settings. Nếu Zammad đã gửi xác nhận, để trống Public acknowledgement để tránh phản hồi trùng.
+2. Refresh Organizations chỉ đọc. Chọn CSC Customer theo dòng Organization rồi Save mapping hoặc Save all changes. Save settings riêng không lưu bản nháp mapping. Đổi endpoint cần xác nhận gỡ các liên kết cũ trước khi gán lại. Unmap rồi lưu có thể thu hồi quyền khi Zammad offline nếu đã có catalog lưu sẵn.
+3. Kiểm tra Customers → Tickets → Support Integration, Manage Mapping và #/support bằng hai tài khoản Customer thử nghiệm. Kiểm tra cả truy cập trực tiếp ID và tệp nội bộ sau khi gỡ liên kết. Các bộ lọc ghi current page chỉ áp dụng trên trang hiện tại.
+4. Agent tiếp theo tập trung thống kê toàn bộ hàng đợi, bộ lọc phía API, upload và kiểm thử persistence. Không sửa Trigger, Scheduler hoặc dữ liệu Zammad để chạy test.
+
+## 2026-12-16 · Customers and Support
+
+Customers → chọn khách hàng → User Login Management để tạo hoặc thay thế tài khoản. Lưu sẽ thay toàn bộ tài khoản cũ của khách bằng một tài khoản và thu hồi phiên đăng nhập. Edit customer giữ nguyên ID. Delete yêu cầu nhập ID và xóa dữ liệu liên kết cục bộ. Với khách đã mapping, cần quyền quản trị Zammad hoặc gỡ mapping trước. Support dùng bộ lọc Customer và trạng thái theo ID từ Zammad.
+
+## 2026-12-16 · Ticket overview
+
+Support → Ticket overview lấy tổng New và Processing (Open trong Zammad) theo Customer qua GET /api/v1/workspace/support/overview. Bấm thẻ để lọc hàng đợi. All loại Merged và Pending Close. Bộ lọc trong trang và Unmapped trên trang không thay đổi tổng. CSC không đổi trạng thái khi đọc ticket. Phase và Routing đã bỏ khỏi giao diện chi tiết. Dùng Open in Zammad để xử lý.
+
+## 2026-12-16 · Product lines
+
+Support mở Active (New + Open/Processing). Product lines đọc các Group đang hoạt động từ Zammad. Mỗi lần hiển thị tối đa 4 thẻ với 2 yêu cầu song song từ CSC UI. Bấm line để lọc trước phân trang, thêm một tag tùy chọn, chọn All lines để bỏ cả hai. Danh sách nhóm được phép tạo ticket vẫn theo Settings. Tổng phụ thuộc quyền token, không tính Pending. Bấm Refresh để cập nhật. Customer Portal không nhận các thẻ nội bộ.
+
+Kiểm thử pilot đề xuất: email và portal cùng tạo ticket, chỉ gửi một xác nhận. Ticket chưa phân loại phải có người trực theo dõi. Đổi Group phải giữ nguyên mã ticket. Kiểm tra ticket có nhiều tag, không có tag, khách phản hồi sau khi đóng, đổi ca và lỗi kết nối. Đối chiếu số liệu với cùng tài khoản Zammad trước khi nhận bàn giao.
+
+## Zammad sync (2026-12-16)
+
+Keep REST configured. In Settings > Zammad choose Auto refresh (60 seconds by default). Generate a signature token over HTTPS and transfer it directly to Zammad's Signature Token field. Use the HTTPS CSC origin reachable from Zammad with /api/v1/webhooks/zammad. Forward POST bodies and X-Hub-Signature-256 unchanged. Enable the signed webhook in CSC and attach it to Zammad create and update triggers. Verify delivery with Check status and a test ticket in a sandbox. Rotate both ends together.
+
+Customer submissions use web articles. Include web in customer follow-up rules and check all product groups. Zammad handles acknowledgment. Send email submits an outbound email through Zammad to the verified requester. Add internal note records a private note.
+
+## Incidents and accounts
+
+Open Monitoring for a customer and choose View incidents. Zabbix problems reads the latest 100 unresolved events in the configured host group on demand. Select Create incident or create a manual incident. CSC records changes independently of Zabbix and Zammad. Resolving an incident requires a note and leaves the source alert and ticket unchanged.
+
+Link an existing ticket using the numeric ID from its CSC URL. Create linked ticket opens the support form with the customer and subject prefilled. Review the subject and supply a public description before sending. Internal history stays in CSC. Ticket creation and linking are separate requests. If linking fails after creation, link the existing ID manually to avoid duplicates.
+
+Under Settings > User, current CSC support administrators can create a service login or the first login for a customer. A new service login has access to all customers without administrator rights. Use Customers to change an existing customer login. No credentials are emailed.
+
+## Incident automation · 2026-12-16
+
+Use Settings → Automation as an existing CSC support administrator. The default for every customer is off. The API starts the background worker and installs additive PostgreSQL tables and columns at startup. A database advisory lock serializes polling across API replicas. The interval is about 60 seconds after each customer run. Keep the backend running. No webhook, new token in .env or separate worker container is required.
+
+### Prepare Zammad before enabling ticket writes
+
+1. Under Manage → Groups create exactly **CSC Internal Monitoring**. Keep it out of customer product choices. Grant access to the CSC integration agent and the technical team only. Choose an internal sender. Do not route incoming customer mail to this group.
+2. Under Manage → Users create a dedicated active requester with a CSC-controlled mailbox. Give it no primary or secondary organization. Do not reuse a customer or a customer-facing distribution list. Check domain-based automatic organization assignment. Never map this account to a customer.
+3. Under Manage → Trigger add a group exclusion to every customer-facing notification and rerouting rule. Exclude CSC Internal Monitoring in every alternative branch. Review 00 Auto Acknowledgement, 10/20/30/40 routing, 91 Customer Follow-up, 92 reminders, 95 Ticket Closed, 99 Unclassified, and all custom rules. Limit acknowledgement to Customer sender and intended inbound channels. Exclude internal articles from customer email actions. Review scheduler actions, SLA escalations, webhooks, forwarding and deletion jobs too.
+4. For internal notifications create a rule scoped to ticket creation, group CSC Internal Monitoring, sender Agent and type note. Deliver only to a verified CSC technical group. Avoid generic customer recipients. Never use the monitoring tag as the sole guard. CSC adds internal-monitoring after the ticket POST. The first trigger may fire before tagging. Allow the integration agent to read users and groups, create and update tickets and add tags.
+5. Use a test customer and controlled mailboxes. Check actual recipients in Zammad ticket history and outgoing mail logs for create, reminders, recovery and close. Verify the public portal cannot access the ticket even by direct ID. Do not enable production ticket writes until these checks pass.
+
+### Run and verify
+
+- In Zabbix, allow the existing read-only account problem.get and event.get for the selected host group. Enable incident creation first. All currently active unsuppressed events at or above the configured threshold are eligible, including older events. Existing manually imported incidents are not taken over.
+- Enable internal tickets separately. Use Average for incidents and High for tickets as a starting point. Enter the internal requester and confirm trigger checks. Check status after a minute. If the connection, group ID or requester changes, review and save again.
+- Incident recovery needs a positive recovery event ID and no active problem for the same trigger. CSC waits 15 minutes by default. Internal ticket updates require ticket automation and the original destination. Closing is optional and off by default. Customer tickets are never updated by the worker.
+- Notify customer opens a separate blank email form. Select the requester, review the customer, product, subject, body and attachments and confirm. The public ticket is linked separately. Do not copy private logs. If linking fails, use the existing ticket ID and do not resend.
+- Verify creation in Zammad means a write outcome was uncertain. Search for the exact [CSC-INTERNAL] INC- prefix and incident number before taking action. CSC does not retry uncertain sends. Check monitoring tag or Check recovery note means the corresponding update needs manual review. To stop future runs disable automation and save. An in-progress run can finish.

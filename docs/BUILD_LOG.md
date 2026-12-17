@@ -94,3 +94,36 @@ Customers · 14/12/2026. Đã thêm form Add Customer và POST /api/v1/workspace
 ## 2026-12-14 · Workspace settings
 
 Added browser preferences scoped to CSC Service accounts, shared navigation translations and monitoring defaults. Persisted the last validated Zammad catalog alongside encrypted connection settings. Added reload coverage for organization mapping, groups, notifications, acknowledgement, language and theme.
+
+
+## 2026-12-16 · Zammad manual mapping
+
+Phase 05 A and partial B/C. Changed backend/app/{support,zammad,workspace_db}.py, backend/tests/test_support.py, frontend/src/{workspace-support.tsx,workspace-customers.tsx,styles.css}, docker-compose.yml and project docs. 33 pytest passed with a Starlette deprecation warning. Targeted Ruff passed. Frontend ESLint clean, seven existing tests passed, production build passed with a chunk above 500 kB. Edge closed during Playwright launch and Chrome was unavailable. No Docker CLI, live Zammad, DB migration or restart verification. Recheck on isolated infrastructure before release.
+
+## 2026-12-16 · Zammad access
+
+Backend changes in manage.py, workspace_db.py, workspace_api.py, support.py and test_support.py. Updated workspace-support.tsx, Compose and access docs. 42 backend tests, targeted Ruff, frontend lint, 7 frontend tests and production build passed. Browser, PostgreSQL migration and Compose runtime unverified.
+
+## 2026-12-16 · Customers and Support
+
+Customer profile, login, inventory and Support state filters. 45 backend tests and 7 frontend tests passed, Ruff, ESLint and production build passed. Chromium with intercepted fixture APIs checked four KPIs, login navigation, custom state and a single queue selector at 1440 and 390 px. Live database changes, Zabbix and Zammad not verified.
+
+## 2026-12-16 · Ticket overview
+
+Support overview and simplified ticket detail. 47 backend tests, Ruff, production build, ESLint and 7 frontend tests passed. Chromium fixture checks at 1440 and 390 px verified overview totals, customer selection, state navigation and detail without Phase and Routing. Live Zammad counts remain unverified.
+
+## 2026-12-16 · Product lines
+
+Support Active queue, product group dashboard and optional Zammad tag filter. 50 backend and 7 frontend tests passed, Ruff, ESLint and production build passed. Chromium fixture checks at 1440 and 390 px covered group selection, tag, All lines and horizontal overflow. Live routing, search and token scope unverified.
+
+## 2026-12-16 Support
+
+Added signed webhook receiver, refresh controls, product panel styling, follow-up indicators and SLA countdown. Live delivery still requires a reachable CSC endpoint and Zammad trigger configuration.
+
+## 2026-12-16 Incidents and Settings
+
+Added service-only incident register, manual reporting, scoped Zabbix problem import, revision checks, history, resolution notes and organization-checked Zammad links. Startup adds workspace_incidents. Settings > User lists accounts and creates service and customer logins using existing CSC support administrator privileges.
+
+## 2026-12-16 Incident automation
+
+Added per-customer, opt-in polling, maintenance suppression, verified recovery and separate internal Zammad ticket tracking. Notify customer opens a blank public form. Supersedes the previous incident title prefill. See Use-agent/README.md for trigger exclusions and rollout checks.

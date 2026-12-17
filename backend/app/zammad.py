@@ -30,7 +30,7 @@ class Zammad:
         self.url = url
         self.token = token
 
-    def call(self, path, method="GET", body=None, **params):
+    def call(self, path, method="GET", body=None, *, binary=False, **params):
         parts = urlsplit(self.url)
         cls = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
         conn = cls(parts.hostname, parts.port, timeout=10)
@@ -52,13 +52,15 @@ class Zammad:
             if response.status == 404:
                 raise HTTPException(404, "Zammad record or API route not found.")
             if response.status in (401, 403):
-                raise HTTPException(502, "Check Zammad token permissions and group access.")
+                raise HTTPException(502, "Authentication failed." if response.status == 401 else "Permission denied. Check group access.")
             if not 200 <= response.status < 300:
                 raise HTTPException(502, f"Zammad returned HTTP {response.status}. Check server settings.")
             data = response.read(4_000_001)
             if len(data) > 4_000_000:
                 raise ValueError
-            return json.loads(data)
+            return data if binary else json.loads(data)
+        except TimeoutError:
+            raise HTTPException(504, "Zammad timeout. Refresh before retrying writes.") from None
         except (OSError, ValueError, http.client.HTTPException):
             message = "Check the Zammad URL, network, TLS and API response."
             if method != "GET":
@@ -66,6 +68,9 @@ class Zammad:
             raise HTTPException(502, message) from None
         finally:
             conn.close()
+
+    def organization(self, org: int):
+        return self.call(f"organizations/{org}")
 
     def rows(self, path, **params):
         rows = self.call(path, **params)
@@ -75,11 +80,20 @@ class Zammad:
 
     def catalog(self, path):
         result = {}
-        for page in range(1, 21):
+        for page in range(1, 102):
             rows = self.rows(path, page=page, per_page=100)
+            if not rows:
+                return [item for item in result.values() if item is not None]
             for row in rows:
-                if row.get("active", True):
-                    result[row["id"]] = row["name"]
-            if len(rows) < 100:
-                return [{"id": key, "name": name} for key, name in result.items()]
-        raise HTTPException(422, "Zammad catalog exceeds the 2,000-record pilot limit.")
+                key = row.get("id")
+                if type(key) is not int or key <= 0 or key in result or not isinstance(row.get("name"), str):
+                    raise HTTPException(502, "Incomplete Zammad catalog. Refresh and try again.")
+                item = {"id": key, "name": row["name"]}
+                if path == "organizations":
+                    item.update(domain=row.get("domain") or "", active=row.get("active") is True)
+                elif not row.get("active", True):
+                    item = None
+                result[key] = item
+            if path != "organizations" and len(rows) < 100:
+                return [item for item in result.values() if item is not None]
+        raise HTTPException(422, "Zammad catalog exceeds the 100-page limit.")
