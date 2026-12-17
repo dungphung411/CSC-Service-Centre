@@ -28,7 +28,7 @@ curl -fsS http://127.0.0.1:5173/api/v1/info
 
 Expect web and api healthy, both checks true and mode beta. On a fresh DB run `beta exec api python -m app.manage add-user service admin@example.test` once with your own email. Verify both login routes via HTTPS and customer isolation before inviting users. Use `beta logs --tail=100 api web` for diagnosis and `beta stop` to stop. Preserve database and keys together through upgrades. Validate restore before go-live.
 
-[Windows từ source](#source) dùng PostgreSQL và Redis có sẵn. [Development Docker Compose trên server](#compose) dùng các dịch vụ đi kèm.
+[Windows từ source](#source) dùng PostgreSQL và Redis có sẵn. [Development Docker Compose trên server](#compose) dùng PostgreSQL và Redis ngoài qua `.env.dev`.
 
 <a id="source"></a>
 
@@ -112,38 +112,36 @@ Monitoring → Hosts → chọn host để xem CPU, RAM, dung lượng, VM, LXC,
 
 <a id="compose"></a>
 
-## 2. Dev only | Build và chạy toàn bộ bằng Docker Compose trên server
+## 2. Docker Dev với PostgreSQL và Redis ngoài
 
-Dùng Linux có Docker Engine và Compose v2 hỗ trợ `--wait`. Chạy trong thư mục gốc của bản checkout cần kiểm tra. Chỉ dùng `docker-compose.dev.yml` cho server. Dockerfile frontend chạy `npm ci`, build TypeScript/Vite rồi phục vụ `dist` bằng Nginx. Dockerfile backend cài dependencies từ `requirements.txt` và chạy Uvicorn. Source được đóng gói trong image.
+Chạy từ thư mục gốc. Dùng Docker Compose v2 hỗ trợ --wait. Chỉ chạy web và api. Giữ .env cho source local và .env.prod cho Beta HTTPS.
 
-### 2.1. Chuẩn bị môi trường
+~~~bash
+umask 077
+test -f .env.dev || cp .env.dev.example .env.dev
+chmod 600 .env.dev
+vi .env.dev
+~~~
 
-```bash
-docker compose -f docker-compose.dev.yml version
-test -f .env || cp .env.example .env
-chmod 600 .env
-vi .env
-```
-
-Đặt mật khẩu DB riêng cho server và cấu hình origin theo URL thực tế. Mặc định web lắng nghe `127.0.0.1:5173` trên server. Để thử từ máy Windows, mở tunnel ở PowerShell bằng `ssh -L 5173:127.0.0.1:5173 user@server` với tài khoản và địa chỉ server phù hợp. Giữ tunnel mở và truy cập [CSC Service](http://localhost:5173/#/login/service). Nếu dùng reverse proxy HTTPS trên server, chuyển tiếp tới web và đặt `CSC_APP_ORIGIN` bằng origin HTTPS công khai. Xem [cấu hình LAN dev](docs/DEV_SETUP.md) khi cần truy cập qua IP nội bộ.
+Điền CSC_DEV_DB_HOST, PORT, NAME, USER, PASSWORD và CSC_DEV_REDIS_URL theo mẫu. Dùng địa chỉ mà container truy cập được. Xem [cấu hình HTTP nội bộ](docs/DEV_SETUP.md). Dừng ứng dụng cũ nếu trùng cổng. Không chạy hai worker trên cùng dữ liệu test. Nếu dùng lại DB có token mã hóa, khôi phục đúng connections.key vào volume connection-keys của Dev trước khi chạy, tránh ghi đè token bằng khóa khác.
 
 ### 2.2. Build và kiểm tra
 
 ```bash
-docker compose -f docker-compose.dev.yml config --quiet
-docker compose -f docker-compose.dev.yml build
-docker compose -f docker-compose.dev.yml up -d --wait --wait-timeout 180
-docker compose -f docker-compose.dev.yml ps
+docker compose --env-file .env.dev -f docker-compose.dev.yml config --quiet
+docker compose --env-file .env.dev -f docker-compose.dev.yml build
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --wait --wait-timeout 180
+docker compose --env-file .env.dev -f docker-compose.dev.yml ps
 curl -fsS http://127.0.0.1:8000/health/ready
 curl -fsS http://127.0.0.1:5173/health/ready
 ```
 
-Hai lệnh curl dùng cổng mặc định. Lệnh đầu kiểm tra API trực tiếp, lệnh sau đi qua Nginx. Kiểm tra cả bốn service healthy. PostgreSQL và Redis chỉ mở trong mạng Docker. API dùng `postgres:5432` và `redis://redis:6379/0`.
+Kiểm tra web và api healthy. Hai lệnh curl dùng cổng mặc định trên loopback. Nếu bind web vào IP LAN, thay 127.0.0.1 ở cổng 5173 bằng IP đó.
 
 ### 2.3. Khởi tạo lần đầu và cập nhật
 
 ```bash
-docker compose -f docker-compose.dev.yml exec api python -m app.manage add-user service service@example.test
+docker compose --env-file .env.dev -f docker-compose.dev.yml exec api python -m app.manage add-user service service@example.test
 ```
 
 Đăng nhập **CSC Service → Customers → Add Customer**. Nhập tên, kiểm tra mã Customer ID tự gợi ý và chọn **Save customer**. Đánh dấu **Create Customer Portal login** nếu muốn tạo luôn tài khoản khách hàng. Có thể để trống cấu hình Zabbix tới khi cần Monitoring. Chỉ cần tạo tài khoản CSC Service ban đầu bằng CLI khi chưa có tài khoản.
@@ -151,8 +149,8 @@ docker compose -f docker-compose.dev.yml exec api python -m app.manage add-user 
 Khi cập nhật code, chạy lại mục 2.2 với bản checkout mới. Sau này CI/CD có thể dùng các bước kiểm tra cấu hình, build, chờ healthy và kiểm tra HTTP làm điều kiện phát hành. Khởi tạo tài khoản là thao tác một lần, tách khỏi pipeline.
 
 ```bash
-docker compose -f docker-compose.dev.yml logs --tail=100 web api postgres redis
-docker compose -f docker-compose.dev.yml stop
+docker compose --env-file .env.dev -f docker-compose.dev.yml logs --tail=100 web api
+docker compose --env-file .env.dev -f docker-compose.dev.yml stop
 ```
 
 ### Xử lý lỗi thường gặp
@@ -162,8 +160,8 @@ docker compose -f docker-compose.dev.yml stop
 | npm báo thiếu `package.json` | Chạy từ root với `--prefix ./frontend`, hoặc chạy trực tiếp trong `frontend` với `npm run dev` |
 | Không thấy login hoặc thấy dữ liệu mẫu | Kiểm tra tab và cổng. Demo dùng 5174 theo hướng dẫn, workspace dùng 5173 |
 | Login trả 403 | So sánh URL trình duyệt với `CSC_APP_ORIGIN`, kiểm tra hostname, scheme và port |
-| API không khởi động hoặc readiness 503 | Kiểm tra log API, cấu hình PostgreSQL và Redis trong .env |
-| Web trả 502 sau khi thay container API | Kiểm tra API healthy, sau đó chạy `docker compose -f docker-compose.dev.yml restart web` để Nginx phân giải lại tên service |
+| API không khởi động hoặc readiness 503 | Kiểm tra log API, cấu hình PostgreSQL và Redis trong .env.dev |
+| Web trả 502 sau khi thay container API | Kiểm tra API healthy, sau đó chạy `docker compose --env-file .env.dev -f docker-compose.dev.yml restart web` để Nginx phân giải lại tên service |
 | Vite báo cổng đang dùng | Dừng web Compose hoặc tiến trình Vite cũ đang chiếm cổng |
 
 [Kiến trúc](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Quyết định kỹ thuật](docs/DECISIONS.md) · [Nhật ký kiểm thử](docs/BUILD_LOG.md)

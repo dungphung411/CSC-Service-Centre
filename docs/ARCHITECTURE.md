@@ -89,4 +89,4 @@ POST /api/v1/workspace/support/tickets/{ticket_id}/reply chấp nhận attachmen
 
 Default docker-compose.yml runs web and api on a separate project network. API uses external PostgreSQL and Redis, plus a project-scoped connection-keys volume. See README for TLS and restore prerequisites.
 
-Use docker-compose.dev.yml alone for bundled services. The optional local overlay applies only to this dev file. Monitoring credentials come exclusively from encrypted tenant connections.
+Docker Dev uses .env.dev with external PostgreSQL and Redis. Its project and key volume are separate from beta. docker-compose.local.yml is an optional standalone pair of loopback databases for source development only. Monitoring credentials come exclusively from encrypted tenant connections.

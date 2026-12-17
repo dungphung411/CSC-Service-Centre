@@ -1,12 +1,31 @@
-# Only for the Windows source workflow. Layer over docker-compose.dev.yml.
+# Optional standalone databases for source development only.
+name: csc-service-center-local
 services:
   postgres:
-    ports:
-      - "127.0.0.1:5432:5432"
-    networks: [local-db]
+    image: postgres:17.12-bookworm
+    environment:
+      POSTGRES_DB: csc
+      POSTGRES_USER: csc
+      POSTGRES_PASSWORD: ${CSC_DB_PASSWORD:?Set CSC_DB_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "csc", "-d", "csc"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    ports: ["127.0.0.1:5432:5432"]
   redis:
-    ports:
-      - "127.0.0.1:6379:6379"
-    networks: [local-db]
-networks:
-  local-db:
+    image: redis:7.2.17-bookworm
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    ports: ["127.0.0.1:6379:6379"]
+volumes:
+  postgres-data:
+  redis-data:
