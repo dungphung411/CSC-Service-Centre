@@ -1,7 +1,3 @@
-import base64
-import binascii
-import struct
-import zlib
 import hashlib
 import os
 import re
@@ -14,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Res
 from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from .customer_logo import LogoInput, encode_logo
 
 from . import workspace_db as db
 from . import connection_keys, zabbix
@@ -36,32 +33,6 @@ class CustomerLogin(BaseModel):
     password: SecretStr
 
 
-# The browser sends a 192x192 RGBA raster. Never serve user-supplied file bytes.
-LOGO_SIZE = 192
-
-
-class LogoInput(BaseModel):
-    logo: str = Field(max_length=196608)
-
-
-def encode_logo(value: str) -> bytes:
-    try:
-        pixels = base64.b64decode(value, validate=True)
-    except (ValueError, binascii.Error):
-        raise HTTPException(422, "Invalid logo data.") from None
-    stride = LOGO_SIZE * 4
-    if len(pixels) != stride * LOGO_SIZE:
-        raise HTTPException(422, "Invalid logo size.")
-
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-
-    header = struct.pack(">IIBBBBB", LOGO_SIZE, LOGO_SIZE, 8, 6, 0, 0, 0)
-    rows = b"".join(b"\0" + pixels[i:i+stride] for i in range(0, len(pixels), stride))
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
-            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
-
-
 class NewTenant(BaseModel):
     logo: str | None = Field(default=None, max_length=196608)
     model_config = ConfigDict(extra="forbid")
@@ -82,7 +53,7 @@ class Connection(Source):
 
 
 def app_origin():
-    return os.getenv("CSC_APP_ORIGIN") or os.getenv("CSC_PILOT_ORIGIN") or "http://localhost:5173"
+    return os.getenv("CSC_APP_ORIGIN") or "http://localhost:5173"
 
 
 def write_guard(request: Request):
@@ -377,7 +348,7 @@ def source_target(payload: Source, group: str):
         if payload.endpoint != row["endpoint"] or group != row["group_id"]:
             raise HTTPException(422, "Enter a new token to change the server or host group.")
         return stored_target(payload.tenant, row)
-    return zabbix.verify_target(payload.tenant, payload.endpoint, group)
+    raise HTTPException(422, "Enter a Zabbix API token in Settings.")
 
 
 @router.post("/connections/groups", dependencies=[Depends(write_guard), Depends(service)])
@@ -428,10 +399,9 @@ def save_connection(payload: Connection):
             current = connection.execute(
                 "SELECT * FROM pilot_zabbix_connections WHERE tenant_slug = %s", (payload.tenant,)
             ).fetchone()
-            if current and current["encrypted_token"]:
-                if stored_target(payload.tenant, current) != target:
-                    raise HTTPException(409, "Connection changed. Reload and try again.")
-                return result
+            if not current or not current["encrypted_token"] or stored_target(payload.tenant, current) != target:
+                raise HTTPException(409, "Connection changed. Reload and try again.")
+            return result
         connection.execute(
             """INSERT INTO pilot_zabbix_connections (tenant_slug, endpoint, group_id, encrypted_token)
                VALUES (%s, %s, %s, %s) ON CONFLICT (tenant_slug) DO UPDATE
@@ -447,7 +417,7 @@ def stored_target(tenant, record):
     if record["encrypted_token"]:
         token = connection_keys.recover(tenant, endpoint, group, record["encrypted_token"])
         return zabbix.ui_target(endpoint, group, token, True)
-    return zabbix.verify_target(tenant, endpoint, group)
+    raise HTTPException(503, "Ask CSC Service to save the Zabbix token in Settings.")
 
 
 def configured(tenant: str, user: dict):

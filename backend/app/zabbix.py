@@ -1,11 +1,9 @@
 import ipaddress
 import json
 import math
-import os
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from fastapi import HTTPException
@@ -14,29 +12,6 @@ from fastapi import HTTPException
 class DisableRedirects(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
-
-
-def approved_endpoint(endpoint: str) -> str:
-    endpoint = endpoint.strip()
-    try:
-        parts = urlsplit(endpoint)
-        if not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
-            raise ValueError
-        if not parts.path.endswith("/api_jsonrpc.php") or parts.port == 0:
-            raise ValueError
-        if parts.scheme == "http" and os.getenv("CSC_ZABBIX_ALLOW_HTTP") == "1":
-            address = ipaddress.ip_address(parts.hostname)
-            if not any(address in ipaddress.ip_network(network) for network in (
-                "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"
-            )):
-                raise ValueError
-        elif parts.scheme != "https":
-            raise ValueError
-    except ValueError as error:
-        raise HTTPException(
-            400, "Use an HTTPS Zabbix API URL or an explicitly approved private IPv4 HTTP connection."
-        ) from error
-    return endpoint
 
 
 @dataclass(frozen=True)
@@ -69,49 +44,6 @@ def ui_target(endpoint, group, token, allow_http):
     default = "443" if scheme == "https" else "80"
     suffix = f":{port}" if port and port != default else ""
     return Target(f"{scheme}://{host}{suffix}{path}", group, token)
-
-
-def load_object(name: str) -> dict:
-    try:
-        value = json.loads(os.environ[name])
-    except (KeyError, ValueError) as error:
-        raise HTTPException(503, f"Configure {name} as a JSON object.") from error
-    if not isinstance(value, dict):
-        raise HTTPException(503, f"Configure {name} as a JSON object.")
-    return value
-
-
-def verify_target(tenant: str, endpoint: str, group: str) -> Target:
-    if os.getenv("CSC_ZABBIX_TARGETS"):
-        targets = load_object("CSC_ZABBIX_TARGETS")
-        record = targets.get(tenant)
-        if not isinstance(record, dict):
-            raise HTTPException(403, "This customer has no approved Zabbix connection.")
-        approved = record.get("url")
-        group_id = record.get("group_id")
-        token_key = record.get("token_key")
-        if not all(isinstance(value, str) and value for value in (approved, group_id, token_key)):
-            raise HTTPException(503, "Zabbix target configuration is incomplete.")
-        if any(
-            slug != tenant and isinstance(other, dict) and other.get("url") == approved
-            and other.get("group_id") == group_id for slug, other in targets.items()
-        ):
-            raise HTTPException(503, "Assign each Zabbix host group to one customer.")
-        token = load_object("CSC_ZABBIX_TOKENS").get(token_key)
-    else:
-        if tenant != os.getenv("CSC_ZABBIX_TENANT_SLUG"):
-            raise HTTPException(403, "This customer has no approved Zabbix connection.")
-        approved = os.getenv("CSC_ZABBIX_ALLOWED_URL", "").strip()
-        group_id = os.getenv("CSC_ZABBIX_GROUP_ID")
-        token = os.getenv("CSC_ZABBIX_API_TOKEN")
-
-    if group != group_id:
-        raise HTTPException(403, "Select the host group approved for this customer.")
-    if not approved or endpoint.strip() != approved:
-        raise HTTPException(400, "Endpoint must match the approved Zabbix API URL.")
-    if not isinstance(token, str) or not token.strip():
-        raise HTTPException(503, "Configure a read-only token for this customer's connection.")
-    return Target(approved_endpoint(endpoint), group, token)
 
 
 def rpc(target: Target, method: str, params: dict | list, *, authenticated: bool = True):

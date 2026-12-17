@@ -1,16 +1,20 @@
-import { useContext } from 'react'
+import { lazy, Suspense, useContext } from 'react'
 import { PreferencesContext } from './preferences.ts'
 import { Database, RefreshCw, Waves } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { WorkspaceError, workspaceApi, workspaceError, type WorkspaceUser } from './workspace.tsx'
+import { WorkspaceError, workspaceApi, workspaceError, type WorkspaceUser } from './workspace-api.ts'
 import type { WorkspaceTenant } from './workspace-overview.tsx'
-import { MonitoringHistoryChart } from './monitoring-chart.tsx'
+import { useMetricHistory } from './use-metric-history.ts'
 import { HostSummary, type Item } from './host-summary.tsx'
 import { Badge, Heading, Panel, Table } from './ui.tsx'
 
 export interface Host { id: string; name: string; hostname: string; status: string; addresses?: string[] }
 interface Preview { version: string; hosts: Host[] }
-interface History { item: Item; points: { clock: number; value: number }[]; limited: boolean }
+const Chart = lazy(() => import('./monitoring-chart.tsx').then(module => ({ default: module.MonitoringHistoryChart })))
+
+function MonitoringHistoryChart(props: React.ComponentProps<typeof Chart>) {
+  return <Suspense fallback={<div className="pilot-chart" />}><Chart {...props} /></Suspense>
+}
 
 export function WorkspaceMonitoring({ user, onExpired, selected, settings = false }: { settings?: boolean; user: WorkspaceUser; onExpired: () => void; selected?: string }) {
   const service = user.role === 'service'
@@ -166,14 +170,12 @@ export function LiveInventory({ tenant, onExpired }: { tenant: string; onExpired
   const [itemsHost, setItemsHost] = useState('')
   const [addresses, setAddresses] = useState<Record<string, string>>({})
   const [itemsLimited, setItemsLimited] = useState(false)
-  const [history, setHistory] = useState<History>()
   const preferences = useContext(PreferencesContext)
   const interval = Number(preferences.interval) * 1000
   const [hours, setHours] = useState(preferences.hours)
   const [refresh, setRefresh] = useState(0)
   const [hostsStatus, setHostsStatus] = useState('Loading hosts…')
   const [itemsStatus, setItemsStatus] = useState('')
-  const [historyStatus, setHistoryStatus] = useState('')
   const base = '/monitoring/' + encodeURIComponent(tenant)
 
   useEffect(() => {
@@ -229,30 +231,9 @@ export function LiveInventory({ tenant, onExpired }: { tenant: string; onExpired
     return () => { clearInterval(timer); controller.abort() }
   }, [base, hostId, refresh, interval, onExpired])
 
-  useEffect(() => {
-    if (!hostId || !itemId || hostId !== itemsHost) return
-    const controller = new AbortController()
-    const read = () => {
-      workspaceApi<History>(base + '/hosts/' + hostId + '/items/' + itemId + '/history?hours=' + hours,
-        { signal: controller.signal }).then(result => {
-        setHistory(result)
-        setHistoryStatus(result.points.length ? '' : 'No history points in this period.')
-      }).catch(reason => {
-        if (controller.signal.aborted) return
-        if (reason instanceof WorkspaceError && reason.status === 401) onExpired()
-        else setHistoryStatus(workspaceError(reason) + ' Displayed data may be stale.')
-      })
-    }
-    read()
-    const timer = window.setInterval(() => { if (!document.hidden) read() }, interval)
-    return () => { clearInterval(timer); controller.abort() }
-  }, [base, hostId, itemsHost, itemId, hours, refresh, interval, onExpired])
-
   function chooseHost(id: string) {
-    setHostId(id); setItemId(''); setItems([]); setItemsStatus('Loading metrics…'); setHistory(undefined); setHistoryStatus('')
+    setHostId(id); setItemId(''); setItems([]); setItemsStatus('Loading metrics…')
   }
-  const currentHistory = itemsHost === hostId && history?.item.id === itemId ? history : undefined
-  const metric = currentHistory?.item ?? (itemsHost === hostId ? items.find(item => item.id === itemId) : undefined)
   const suggested = [
     ['CPU', /^(proxmox_ve\.cluster\.cpu\.utilization|system\.cpu\.util)$/],
     ['RAM', /^(proxmox_ve\.cluster\.memory\.utilization|vm\.memory\.utilization)$/],
@@ -267,6 +248,17 @@ export function LiveInventory({ tenant, onExpired }: { tenant: string; onExpired
     const item = items.find(row => pattern.test(row.key) && !row.unsupported && row.lastClock)
     return item ? [{ label, item }] : []
   })
+  const visible = hostId && itemsHost === hostId ? shortcuts.slice(0, 4) : []
+  const ids = [...new Set(visible.map(({ item }) => item.id))]
+  const path = base + '/hosts/' + hostId + '/items'
+  const trends = useMetricHistory(path, ids.join(','), hours, refresh, interval, onExpired)
+  const standalone = hostId && hostId === itemsHost && !ids.includes(itemId) ? itemId : ''
+  const selected = useMetricHistory(path, standalone, hours, refresh, interval, onExpired)
+  const result = standalone ? selected[itemId] : trends[itemId]
+  const currentHistory = hostId === itemsHost ? result?.data : undefined
+  const historyStatus = result?.error || (!itemId ? '' : !currentHistory ? 'Loading history…'
+    : currentHistory.points.length ? '' : 'No history points in this period.')
+  const metric = currentHistory?.item ?? (itemsHost === hostId ? items.find(item => item.id === itemId) : undefined)
   const selectedHost = hosts.find(host => host.id === hostId)
 
   return <>
@@ -281,11 +273,7 @@ export function LiveInventory({ tenant, onExpired }: { tenant: string; onExpired
       <button className="button secondary" onClick={() => setRefresh(value => value + 1)}><RefreshCw size={15} />Refresh</button>
     </div>
     {selectedHost && hostId === itemsHost && !!items.length && <HostSummary name={selectedHost.name} addresses={addresses} items={items} select={id => {
-      if (id !== itemId) {
-        setItemId(id)
-        setHistory(undefined)
-        setHistoryStatus('Loading history…')
-      }
+      setItemId(id)
       document.getElementById('metric-history')?.scrollIntoView({ block: 'start', behavior: 'smooth' })
     }} />}
     {hostId && hostId === itemsHost && !!items.length && <>
@@ -293,9 +281,13 @@ export function LiveInventory({ tenant, onExpired }: { tenant: string; onExpired
         <div className="panel-content actions">{shortcuts.map(({ label, item }) =>
           <button className={'button ' + (item.id === itemId ? 'primary' : 'secondary')} key={item.id} title={item.name}
             onClick={() => { setItemId(item.id); document.getElementById('metric-history')?.scrollIntoView() }}>{label}</button>)}</div>
-        <div className="trend-grid panel-content">{shortcuts.slice(0, 4).map(({ label, item }) =>
-          <Trend key={hostId + ':' + item.id + ':' + hours} label={label} item={item} hours={hours}
-            path={base + '/hosts/' + hostId + '/items/' + item.id} interval={interval} refresh={refresh} onExpired={onExpired} />)}</div>
+        <div className="trend-grid panel-content">{visible.map(({label, item}) => {
+          const series = trends[item.id]
+          return <article key={item.id}><strong>{label}</strong><small>{item.name}</small>
+            {series?.error || (series?.data?.points.length
+              ? <MonitoringHistoryChart name={label + ' trend'} units={item.units} points={series.data.points} />
+              : <p>{series ? 'No samples for this period.' : 'Loading…'}</p>)}</article>
+        })}</div>
         {!shortcuts.length && <p className="panel-content">No matching standard metrics. Select a metric below.</p>}
       </Panel>
       <VmList key={hostId} vms={vms} limited={vmLimited} />
@@ -305,10 +297,10 @@ export function LiveInventory({ tenant, onExpired }: { tenant: string; onExpired
       <div className="filters">
         <label>Host<select value={hostId} onChange={event => chooseHost(event.target.value)}>{hosts.map(host =>
           <option key={host.id} value={host.id}>{host.name}</option>)}</select></label>
-        <label>Metric<select value={itemId} onChange={event => { setItemId(event.target.value); setHistory(undefined); setHistoryStatus('Loading history…') }}>
+        <label>Metric<select value={itemId} onChange={event => { setItemId(event.target.value) }}>
           {!items.length && <option value="">Choose a metric</option>}{items.map(item =>
             <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-        <label>Period<select value={hours} onChange={event => { setHours(event.target.value); setHistory(undefined); setHistoryStatus('Loading history…') }}>
+        <label>Period<select value={hours} onChange={event => { setHours(event.target.value) }}>
           <option value="1">1 hour</option><option value="6">6 hours</option><option value="24">24 hours</option>
         </select></label>
       </div>
@@ -327,28 +319,6 @@ export function LiveInventory({ tenant, onExpired }: { tenant: string; onExpired
       </tr>)}</Table>
     </Panel>
   </>
-}
-
-function Trend({ label, item, path, hours, interval, refresh, onExpired }: {
-  label: string; item: Item; path: string; hours: string; interval: number; refresh: number; onExpired: () => void
-}) {
-  const [series, setSeries] = useState<History>()
-  const [error, setError] = useState('')
-  useEffect(() => {
-    const controller = new AbortController()
-    const read = () => workspaceApi<History>(path + '/history?hours=' + hours, { signal: controller.signal })
-      .then(result => { setSeries(result); setError('') }).catch(reason => {
-        if (controller.signal.aborted) return
-        if (reason instanceof WorkspaceError && reason.status === 401) onExpired()
-        else setError(workspaceError(reason))
-      })
-    void read()
-    const timer = setInterval(() => { if (!document.hidden) void read() }, interval)
-    return () => { clearInterval(timer); controller.abort() }
-  }, [path, hours, interval, refresh, onExpired])
-  return <article><strong>{label}</strong><small>{item.name}</small>
-    {error || (series?.points.length ? <MonitoringHistoryChart name={label + ' trend'} units={item.units} points={series.points} />
-      : <p>{series ? 'No samples for this period.' : 'Loading…'}</p>)}</article>
 }
 
 function VmList({ vms, limited }: { vms: Item[]; limited: boolean }) {

@@ -1,3 +1,4 @@
+import base64
 from unittest.mock import Mock
 
 import pytest
@@ -181,12 +182,74 @@ def test_attachment_scope(portal):
     browser, _, api = portal
     path = BASE + "/tickets/7/articles/9/attachments/1"
     ticket = {"id": 7, "organization_id": 10}
+    api.call.return_value = {**ticket, "organization_id": 20}
+    assert browser.get(path).status_code == 404
+    api.call.assert_called_once_with("tickets/7", expand="true")
     article = {"id": 9, "ticket_id": 7, "internal": False, "attachments": [{"id": 1}]}
     for changes in ({"internal": True}, {"ticket_id": 8}, {"attachments": []}):
         api.call.side_effect = [ticket, {**article, **changes}]
         assert browser.get(path).status_code == 404
     api.call.side_effect = [ticket, article, b"test"]
     assert browser.get(path).content == b"test"
+
+
+@pytest.mark.parametrize("internal", [True, False])
+def test_reply_forwards_files_to_one_article(portal, internal):
+    browser, user, api = portal
+    user["role"] = "service"
+    ticket = {"id": 7, "customer_id": 8, "title": "Test"}
+    contact = {"id": 8, "email": "customer@example.test", "active": True}
+    upload = {"filename": "details.log", "data": "YWJj"}
+    payload = {"body": "Report", "attachments": [upload], "internal": internal}
+    if not internal:
+        payload["recipient"] = contact["email"]
+    api.call.side_effect = [ticket, {}] if internal else [ticket, contact, {}]
+    assert browser.post(BASE + "/tickets/7/reply", json=payload).status_code == 200
+    posts = [c.args for c in api.call.call_args_list if len(c.args) > 1]
+    assert len(posts) == 1 and posts[0][:2] == ("ticket_articles", "POST")
+    article = posts[0][2]
+    assert article["ticket_id"] == 7 and article["internal"] is internal
+    assert article["attachments"] == [{**upload, "mime-type": "text/plain"}]
+    if internal:
+        assert article["type"] == "note" and "to" not in article and "cc" not in article
+    else:
+        assert article["type"] == "email" and article["to"] == contact["email"]
+
+
+def test_reply_file_limits_and_validation(portal):
+    browser, _, api = portal
+    api.call.return_value = {"id": 7, "organization_id": 10}
+    path = BASE + "/tickets/7/reply"
+    file = {"filename": "data.txt", "data": "YQ=="}
+    for files in ([file] * 6, [dict(file, filename="../data.txt")], [dict(file, filename="x.png")],
+                  [dict(file, filename="x.exe")], [dict(file, data="bad!")], [dict(file, data="")]):
+        assert browser.post(path, json={"body": "Report", "attachments": files}).status_code == 422
+    block = dict(file, data=base64.b64encode(b"a" * (2 * 1024 * 1024)).decode())
+    overflow = dict(file, data=base64.b64encode(b"a" * (2 * 1024 * 1024 + 1)).decode())
+    assert browser.post(path, json={"body": "Test", "attachments": [block]*4 + [overflow]}).status_code == 422
+    assert all(len(c.args) == 1 for c in api.call.call_args_list)
+    assert browser.post(path, json={"body": "Test", "attachments": [block]*5}).status_code == 200
+    assert len(api.call.call_args.args[2]["attachments"]) == 5
+
+
+def test_proxy_accepts_ten_mib_without_raising_json_limit(monkeypatch):
+    import http.client
+    import socket
+
+    from fastapi import HTTPException
+
+    conn = Mock()
+    monkeypatch.setattr(socket, "gethostbyname", lambda _: "10.0.0.2")
+    monkeypatch.setattr(http.client, "HTTPSConnection", lambda *args, **kwargs: conn)
+    response = conn.getresponse.return_value
+    response.status = 200
+    api = support.Zammad("https://example.test", "")
+    response.read.return_value = b"x" * (10 * 1024 * 1024)
+    assert len(api.call("ticket_attachment/7/9/1", binary=True)) == 10 * 1024 * 1024
+    response.read.assert_called_once_with(10 * 1024 * 1024 + 1)
+    with pytest.raises(HTTPException):
+        api.call("tickets/7")
+    response.read.assert_called_with(4_000_001)
 
 
 def test_catalog_paging_and_inactive():
@@ -466,7 +529,7 @@ def test_hook_auth_dedupe_and_redaction(portal, monkeypatch, tmp_path):
 def test_sync_customer_cannot_see_delivery_history(portal, monkeypatch):
     from app import support_sync
     browser, _, _ = portal
-    monkeypatch.setattr(support_sync, "sync_status", lambda: {"enabled": True, "cursor": 44, "seconds": 60})
+    monkeypatch.setattr(support_sync, "sync_status", lambda *, cursor: {"enabled": True, "cursor": 44, "seconds": 60})
     assert browser.get(BASE + "/sync").json() == {"enabled": False, "cursor": 0, "seconds": 60}
     assert browser.get(BASE + "/sync/settings").status_code == 403
     assert browser.put(BASE + "/sync/settings", json={
@@ -571,9 +634,11 @@ def test_portal_reply_all_only_latest_public_cc(portal):
     ]
     api.call.side_effect = [ticket, ticket, {}, {}, ticket]
     assert browser.get(path).json()["cc"] == ["a@example.test", "b@example.test"]
-    payload = {"body": "Test", "cc": ["a@example.test", "b@example.test"]}
+    payload = {"body": "Test", "cc": ["a@example.test", "b@example.test"],
+               "attachments": [{"filename": "a.txt", "data": "YQ=="}]}
     assert browser.post(path + "/reply", json=payload).status_code == 200
     web, email = [call.args[2] for call in api.call.call_args_list[-2:]]
+    assert web["attachments"] == email["attachments"]
     assert web["sender"] == "Customer" and web["type"] == "web" and not web["internal"]
     assert email["internal"] and email["type"] == "email" and email["to"] == "a@example.test"
     assert email["cc"] == "b@example.test" and email["body"].endswith("Test")
@@ -656,3 +721,20 @@ def test_notify_customer_uses_separate_email(portal, monkeypatch):
     message = api.call.call_args.args[2]["article"]
     assert message["to"] == user["email"] and message["type"] == "email"
     assert not message["internal"] and message["sender"] == "Agent" and message["body"] == "Hello"
+
+
+def test_batch_counts_are_scoped_and_bounded(portal):
+    browser, user, api = portal
+    url = BASE + "/overview/lines?groups=4,5,4&organization=10"
+    assert browser.get(url).status_code == 403
+    user["role"] = "service"
+    assert browser.get(url + "0").status_code == 409
+    assert browser.get(BASE + "/overview/lines?groups=1,2,3,4,5").status_code == 422
+    api.catalog.return_value = [{"id": 1, "name": "new"}, {"id": 2, "name": "open"}]
+    api.call.return_value = {"total_count": 0}
+    data = browser.get(url).json()
+    assert set(data) == {"4", "5"}
+    assert data["4"] == {"new": 0, "open": 0, "processing": 0}
+    api.catalog.assert_called_once_with("ticket_states")
+    assert api.call.call_count == 6
+    assert all("organization_id:10" in c.kwargs["query"] for c in api.call.call_args_list)

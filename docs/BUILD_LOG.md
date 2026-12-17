@@ -127,3 +127,20 @@ Added service-only incident register, manual reporting, scoped Zabbix problem im
 ## 2026-12-16 Incident automation
 
 Added per-customer, opt-in polling, maintenance suppression, verified recovery and separate internal Zammad ticket tracking. Notify customer opens a blank public form. Supersedes the previous incident title prefill. See Use-agent/README.md for trigger exclusions and rollout checks.
+
+## 2026-12-17 · Support và Monitoring
+
+Đã kiểm tra typecheck, ESLint, Ruff, build production, 78 test backend, 11 unit test frontend và 12 test Chromium với dữ liệu giả lập. Máy thiếu Docker CLI. Chưa kiểm chứng trên hệ thống thật. Xem [kết quả đo](PERFORMANCE.md) và [nhật ký refactor](REFACTORING_LOG.md).
+
+## 2026-12-17 · Phase 05 · Reply attachments
+
+Backend support.py, support_models.py, support_mail.py, zammad.py và test_support.py. Frontend workspace-support.tsx, composer.tsx, timeline.tsx, workspace.spec.ts và nginx.conf. Tái sử dụng upload, xác minh nội dung cơ bản, tách file nháp theo kênh và cảnh báo khi mất xác nhận. Không đổi DB. Đã qua 82 pytest, Ruff, 11 unit test frontend, ESLint, typecheck, build và 13 Playwright Chromium với mock. Chưa chạy Docker hoặc gửi mail thật. Xác minh Nginx, Zammad và hộp thư thử trên staging trước phát hành. Rollback cả web và api cùng phiên bản trước.
+
+
+## 2026-12-17 | Internal beta containers
+
+Phase 01/08. Added docker-compose.prod.yml, .env.prod.example, ignore exception, backend runtime validation in runtime.py, main.py and manage.py, test_health.py and README instructions. 88 pytest passed (one deprecation warning), scoped Ruff passed, frontend build passed, YAML services and template variables checked with js-yaml. Docker CLI unavailable. No live connections or migration.
+
+## 2026-12-17 | Default beta deployment
+
+Default Compose switched to external beta. Bundled services moved to docker-compose.dev.yml. Updated local overlay, env template, README and dev guides. Removed environment fallback in workspace_api and zabbix. Replaced legacy tests with encrypted binding and missing-token checks in test_workspace. 88 passed, one warning. Scoped Ruff, YAML structure and diff checks passed. Docker unavailable. No live migration.

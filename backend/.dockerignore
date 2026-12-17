@@ -5,3 +5,8 @@ tests
 .env
 .env.*
 *.log
+.ruff_cache
+.coverage
+keys
+*.key
+*.pem

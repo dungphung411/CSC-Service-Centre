@@ -1,6 +1,6 @@
 import { Camera, LoaderCircle, X } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { workspaceApi, WorkspaceError, workspaceError } from './workspace.tsx'
+import { workspaceApi, WorkspaceError, workspaceError } from './workspace-api.ts'
 import type { WorkspaceTenant } from './workspace-overview.tsx'
 
 const size = 192

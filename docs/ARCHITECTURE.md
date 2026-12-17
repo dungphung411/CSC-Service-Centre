@@ -64,3 +64,29 @@ Customer inventory counts Zabbix host IDs with Proxmox cluster items, unique nod
 ## Ticket synchronization
 
 Zammad remains authoritative. Signed webhook deliveries invalidate service queues via a cursor checked every five seconds while active. Customers use scoped REST polling only. The receiver stores delivery metadata and digests, excluding article bodies. Group routing and acknowledgment stay in Zammad. Customer submissions use web articles.
+
+## Ranh giới module sau rà soát tháng 12/2026
+
+CSC tiếp tục chạy dưới dạng modular monolith. Vite chọn app.tsx khi chạy demo và workspace.tsx cho phiên thật. Giữ 12 mục điều hướng. Tầng giao diện gọi workspace-api.ts, không import ngược ứng dụng gốc. Biểu đồ Monitoring tải chart-engine qua monitoring-chart theo nhu cầu. Hook useMetricHistory giới hạn hai lượt đọc trend đồng thời và tối đa một lượt riêng cho metric nằm ngoài trend. Kết quả gắn với tenant, host, thời gian và danh sách ID. Khi đổi phạm vi, hook hủy lượt cũ.
+
+| Phạm vi | Điểm vào | Trách nhiệm |
+|---|---|---|
+| Support | workspace-support.tsx | Điều phối bộ lọc, ticket, bản nháp và đồng bộ |
+| Giao diện Support | features/support | Dashboard, timeline, soạn thư, chuông và thiết lập. shared và types chỉ dùng trong module |
+| API Support | support.py | Xác thực, phạm vi tổ chức, điều phối Zammad. support_models định nghĩa đầu vào, support_metrics tính chỉ số, support_mail xử lý thư và tệp |
+| Khách hàng | workspace_api.py | Tenant, tài khoản và quyền. customer_logo xử lý ảnh |
+| Đồng bộ | support_sync.py | Nhận webhook, ghi fingerprint và cấp cursor cho service. Customer chỉ nhận chu kỳ làm mới |
+| Sự cố | automation.py | Worker dùng khóa PostgreSQL theo phiên. Khi tách tiến trình sau này, dùng lại poll và tắt vòng lặp trong API trước khi chuyển |
+
+PostgreSQL giữ tài khoản, phiên, ánh xạ thủ công, cấu hình, lịch sử và liên kết incident. Zammad quản lý tổ chức, nội dung ticket, nhóm, thông báo và SLA. Zabbix quản lý inventory, số liệu và event. Luôn kiểm tra quyền phía API trước khi đọc dữ liệu tích hợp. Tenant khách đến từ phiên. Chỉ service được gọi GET /api/v1/workspace/support/overview/lines?groups=1,2,3,4. Có thể thêm organization và tag. Mỗi khóa là ID nhóm, giá trị là thống kê hoặc null khi nguồn lỗi. API overview cũ vẫn hoạt động.
+
+### Attachment trong Support
+
+POST /api/v1/workspace/support/tickets/{ticket_id}/reply chấp nhận attachments tùy chọn, mỗi phần tử có filename và data Base64. API kiểm tra quyền trên ticket, kiểm tra người nhận và dùng ticket_files chung với Create để xác định MIME rồi chuyển tiếp POST /api/v1/ticket_articles. Zammad giữ file. CSC chỉ xử lý trong bộ nhớ, không tạo bảng, cache hay volume. GET qua proxy kiểm tra lại tenant, ticket, article, internal và file ID trước khi trả dữ liệu no-store.
+
+
+## 2026-12-17 | Internal beta containers
+
+Default docker-compose.yml runs web and api on a separate project network. API uses external PostgreSQL and Redis, plus a project-scoped connection-keys volume. See README for TLS and restore prerequisites.
+
+Use docker-compose.dev.yml alone for bundled services. The optional local overlay applies only to this dev file. Monitoring credentials come exclusively from encrypted tenant connections.

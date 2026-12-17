@@ -33,3 +33,22 @@ Phase 05 in progress. Organization-first manual mapping, audit, customer integra
 ## 2026-12-16 · Zammad access
 
 Settings → User manages Zammad administration for existing Service accounts. Verify initial selection and revocation against isolated PostgreSQL. Broader role management remains pending.
+
+## Kiểm chứng trước phát hành sau đợt rà soát 2026-12-17
+
+- Chạy Compose trên staging cô lập, đo image, thời gian khởi động, log rotation và shutdown trong lúc worker bận.
+- Thử hai worker, mất kết nối sau POST, quyền đổi giữa phiên, webhook trùng và recovery khi flapping. Kiểm tra rule Zammad với hộp thư thử.
+- Thu số liệu p95 và kế hoạch truy vấn có tải trước quyết định về Redis, pool, index và tách worker. Xem [quyết định kỹ thuật](DECISIONS.md).
+
+### Phase 05 · Reply attachments
+
+Đã kiểm thử với mock cho Public Reply, Internal Note, CC, giới hạn file, tải theo quyền và timeout. Còn kiểm tra staging với Nginx, Zammad Storage và SMTP thử nghiệm.
+
+
+## 2026-12-17 | Internal beta containers
+
+Internal beta external storage configuration implemented. Pending Docker build, readiness on provisioned services, HTTPS login checks for both portals and recovery rehearsal before rollout.
+
+## 2026-12-17 | Default beta deployment
+
+Default beta and separate dev Compose configured. Verify external readiness and Settings > Zabbix before cutover. Re-enter legacy tokens and confirm tenant host groups.

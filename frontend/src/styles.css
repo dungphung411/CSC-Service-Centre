@@ -308,15 +308,6 @@ progress { width: 100%; height: 8px; accent-color: var(--primary); }
   .workspace-account { display: none; }
 }
 .active-host { background: var(--blue-tint); }
-.host-resources > div { background: var(--surface-muted); padding: 14px; }
-.host-resources strong { display: flex; align-items: center; gap: 7px; }
-.host-resources h2 { font-size: 24px; margin: 8px 0; font-weight: 700; }
-.host-resources h2 .text-link { font-size: inherit; }
-.host-resources small { display: block; margin-top: 7px; }
-.host-resources > div:nth-child(2) progress { accent-color: var(--healthy); }
-.host-resources > div:nth-child(3) progress { accent-color: var(--violet-ink); }
-@media (max-width: 950px) { .host-resources { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media (max-width: 440px) { .host-resources { grid-template-columns: minmax(0,1fr); } }
 fieldset.support-fields { min-width: 0; border: 0; padding: 0; }
 .support-fields label:has(input[type=checkbox]) { display: flex; align-items: center; gap: 8px; }
 .support-fields input[type=checkbox] { width: 17px; height: 17px; min-height: 0; accent-color: var(--primary); }

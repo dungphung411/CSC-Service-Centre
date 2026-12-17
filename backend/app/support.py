@@ -1,14 +1,12 @@
-import base64
-import mimetypes
 import re
-from email.utils import getaddresses
-from datetime import datetime
-from typing import Literal
-from html.parser import HTMLParser
 
+from .support_models import (AccessChange, Create, Credentials, Input as Input, MappingChanges,
+                             Phase, Reply, Routing, Settings)
+from .support_mail import PlainText, attachments, customer_cc, requester_email, ticket_files
+from .support_metrics import (count_states, line_counts, HIDDEN, STATE_SEARCH, customer_followup as customer_followup,
+                              display_lines, line_filters, state_key, summary)
 from fastapi import APIRouter, Response, Depends, HTTPException, Query
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from . import connection_keys, workspace_db as db
 from .workspace_api import actor, service, write_guard
@@ -18,89 +16,10 @@ router = APIRouter(prefix="/api/v1/workspace/support")
 write = [Depends(write_guard)]
 
 
-class Input(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-
-
-class Credentials(Input):
-    url: str = Field(max_length=512)
-    token: SecretStr | None = None
-    allowHttp: bool = False
-
-
-class LineStyle(Input):
-    label: str = Field(default="", max_length=80)
-    color: int = Field(default=0, ge=0, le=4)
-    icon: Literal["auto", "server", "cloud", "storage", "network", "desk"] = "auto"
-    order: int = Field(default=0, ge=0, le=999)
-    hidden: bool = False
-
-
-class Settings(Credentials):
-    styles: dict[int, LineStyle] = Field(default_factory=dict, max_length=500)
-    name: str = Field(default="Zammad", min_length=1, max_length=100)
-    enabled: bool = True
-    revision: int = Field(ge=0)
-    mappings: dict[str, int]
-    products: list[int] = Field(min_length=1)
-    acknowledgement: str = Field(max_length=1000)
-    notifications: bool
-
-
-class Routing(Input):
-    group: int = Field(gt=0)
-    priority: int = Field(gt=0)
-
-
-class Upload(Input):
-    filename: str = Field(min_length=1, max_length=180)
-    data: str = Field(max_length=13981016)
-
-
-def ticket_files(files):
-    result = []
-    remaining = 10 * 1024 * 1024
-    for item in files:
-        if re.search(r"[\\/\x00-\x1f:]", item.filename) or not re.search(
-                r"\.(png|jpe?g|webp|gif|pdf|txt|log|csv|zip|docx|xlsx|pptx)$", item.filename, re.I):
-            raise HTTPException(422, "Unsupported attachment name or extension.")
-        try:
-            size = len(base64.b64decode(item.data, validate=True))
-        except ValueError:
-            raise HTTPException(422, "Invalid attachment encoding.") from None
-        remaining -= size
-        if not size or remaining < 0:
-            raise HTTPException(422, "Use nonempty files totaling up to 10 MB.")
-        result.append({"filename": item.filename, "data": item.data,
-                       "mime-type": mimetypes.guess_type(item.filename)[0] or "application/octet-stream"})
-    return result
-
-
-class Create(Routing):
-    notifyIncident: int | None = Field(default=None, gt=0)
-    attachments: list[Upload] = Field(default_factory=list, max_length=5)
-    title: str = Field(min_length=1, max_length=180)
-    body: str = Field(min_length=1, max_length=16000)
-    tenant: str | None = None
-    email: str | None = Field(default=None, max_length=254)
-
-
-class Reply(Input):
-    body: str = Field(min_length=1, max_length=16000)
-    internal: bool = False
-    cc: list[str] = Field(default_factory=list, max_length=100)
-    recipient: str | None = Field(default=None, max_length=254)
-
-
 def support_admin(user=Depends(service)):
     if not user.get("support_admin"):
         raise HTTPException(403, "Zammad settings require a CSC support administrator.")
     return user
-
-
-class AccessChange(Input):
-    email: str = Field(min_length=1, max_length=254)
-    action: str = Field(pattern="^(grant|revoke|nominate)$")
 
 
 def service_accounts(conn):
@@ -243,11 +162,6 @@ def validate_and_audit(conn, row, url, options, mappings, revision, admin):
         raise HTTPException(422, "Unknown CSC customer.")
 
 
-class MappingChanges(Input):
-    revision: int = Field(ge=1)
-    mappings: dict[str, int]
-
-
 @router.put("/settings/mappings", dependencies=write)
 def save_mappings(payload: MappingChanges, admin=Depends(support_admin)):
     current = configuration()
@@ -360,67 +274,6 @@ def checked(api, ticket_id, org):
     return ticket
 
 
-def state_key(name):
-    return re.sub(r"[ _-]+", " ", str(name).strip().casefold())
-
-
-HIDDEN = {"merge", "merged", "pending close", "pending closed"}
-
-
-def customer_followup(ticket):
-    # A later inbound contact after an agent response. Never infer from owner or updated_at.
-    try:
-        customer = datetime.fromisoformat(ticket["last_contact_customer_at"])
-        agent = datetime.fromisoformat(ticket["last_contact_agent_at"])
-        return customer > agent
-    except (KeyError, TypeError, ValueError):
-        return False
-
-
-def display_lines(groups, styles):
-    lines = []
-    for group in groups:
-        style = styles.get(str(group["id"]), {})
-        if not style.get("hidden"):
-            lines.append({**group, **style, "name": style.get("label") or group["name"]})
-    return sorted(lines, key=lambda item: item.get("order", 0))
-
-
-def summary(ticket):
-    result = {key: ticket.get(key) for key in (
-        "id", "number", "title", "organization", "group", "group_id", "priority",
-        "priority_id", "state", "updated_at", "created_at", "organization_id",
-    )}
-    key = state_key(result["state"])
-    if key not in HIDDEN and key != "closed":
-        result["customerReplied"] = customer_followup(ticket)
-        result["escalationAt"] = ticket.get("escalation_at")
-    if key in {"new", "open"}:
-        result["state"] = "New" if key == "new" else ("Processing" if ticket.get("first_response_at") else "Awaiting reply")
-    elif key in HIDDEN:
-        result["state"] = ""
-    return result
-
-
-STATE_SEARCH = {
-    "all": "", "open": "state.name:open", "new": "state.name:new",
-    "pending": "state.name:pending*", "closed": "state.name:closed",
-}
-
-
-def line_filters(user, group, tag):
-    if (group is not None or tag) and user["role"] != "service":
-        raise HTTPException(403, "Product filters require CSC Service.")
-    filters = []
-    if group is not None:
-        filters.append(f"group_id:{group}")
-    if tag:
-        if not re.fullmatch(r"[\w][\w .-]{0,63}", tag):
-            raise HTTPException(422, "Use letters, numbers, spaces, dots, underscores or hyphens in tags.")
-        filters.append(f'tags:"{tag}"')
-    return filters
-
-
 def queue(api, org, page, state="all", hidden=(), active=(), group=None, extra=()):
     params = {"page": page, "per_page": 30, "expand": "true",
               "sort_by": "updated_at", "order_by": "desc"}
@@ -497,26 +350,22 @@ def ticket_overview(user=Depends(actor), organization: int | None = Query(None, 
     api = client(row)
     org = ticket_scope(user, row, api, organization)
     states = {state_key(item["name"]): item["id"] for item in api.catalog("ticket_states")}
-    result = {}
-    metrics = [("new", "new"), ("open", "processing"), ("open", "open")]
-    if not lines:
-        metrics.append(("closed", "closed"))
-    for name, label in metrics:
-        if name not in states:
-            result[label] = None
-            continue
-        query = f"state_id:{states[name]}"
-        if org is not None:
-            query = f"organization_id:{org} AND " + query
-        if label == "processing":
-            query += " AND first_response_at:[* TO *]"
-        query = " AND ".join([query, *extra])
-        response = api.call("tickets/search", query=query, only_total_count="true")
-        count = response.get("total_count") if isinstance(response, dict) else None
-        if type(count) is not int or count < 0:
-            raise HTTPException(502, "Zammad did not return a valid ticket count.")
-        result[label] = count
-    return result
+    return count_states(api, states, org, extra, lines)
+
+
+@router.get("/overview/lines")
+def line_overviews(groups: str = Query(min_length=1, max_length=83),
+                   organization: int | None = Query(None, gt=0), tag: str = "",
+                   user=Depends(service)):
+    if not re.fullmatch(r"[1-9][0-9]{0,19}(?:,[1-9][0-9]{0,19}){0,3}", groups):
+        raise HTTPException(422, "Select up to four product groups.")
+    ids = list(dict.fromkeys(map(int, groups.split(","))))
+    filters = {gid: line_filters(user, gid, tag.strip()) for gid in ids}
+    row = configuration()
+    api = client(row)
+    org = ticket_scope(user, row, api, organization)
+    states = {state_key(item["name"]): item["id"] for item in api.catalog("ticket_states")}
+    return line_counts(api, states, org, filters)
 
 
 def product_options(row, groups):
@@ -583,25 +432,6 @@ def notifications():
     return queue(client(row), None, 1)
 
 
-class PlainText(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.parts = []
-
-    def handle_data(self, data):
-        self.parts.append(data)
-
-    def handle_starttag(self, tag, attrs):
-        if tag in ("br", "p", "div", "li"):
-            self.parts.append("\n")
-
-
-def attachments(article):
-    return [{"id": item["id"], "name": item.get("filename") or "attachment"}
-            for item in article.get("attachments") or []
-            if isinstance(item, dict) and type(item.get("id")) is int]
-
-
 @router.get("/tickets/{ticket_id}/articles/{article_id}/attachments/{file_id}")
 def download(ticket_id: int, article_id: int, file_id: int, user=Depends(actor)):
     row = configuration()
@@ -618,44 +448,6 @@ def download(ticket_id: int, article_id: int, file_id: int, user=Depends(actor))
         "Content-Disposition": "attachment", "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
     })
-
-
-def requester_email(api, ticket):
-    uid = ticket.get("customer_id")
-    if not isinstance(uid, int) or uid <= 0:
-        return None
-    try:
-        contact = api.call(f"users/{uid}")
-    except HTTPException:
-        return None  # Keep the conversation and internal notes available.
-    if not isinstance(contact, dict) or contact.get("id") != uid or not contact.get("active"):
-        return None
-    email = contact.get("email") or ""
-    if len(email) <= 254 and re.fullmatch(r"[\w.+-]+@[\w.-]+", email):
-        return email
-    return None
-
-
-def customer_cc(articles, ticket_id, recipient, *, portal=False):
-    # Only the latest customer email can authorize copies. Never revive removed recipients.
-    if not recipient or len(articles) >= 100:
-        return []
-    senders = ("Customer", "Agent") if portal else ("Customer",)
-    latest = max((a for a in articles if a.get("ticket_id") == ticket_id
-                  and a.get("internal") is False and a.get("sender") in senders
-                  and a.get("type") == "email"), key=lambda a: a["id"], default=None)
-    if not latest:
-        return []
-
-    def addresses(field):
-        raw = latest.get(field)
-        if not isinstance(raw, str) or "\r" in raw or "\n" in raw:
-            return []
-        return [addr.lower() for _, addr in getaddresses([raw])
-                if len(addr) <= 254 and re.fullmatch(r"[\w.+-]+@[\w.-]+", addr)]
-
-    exclude = {recipient.lower(), *addresses("to"), *addresses("from")}
-    return [address for address in dict.fromkeys(addresses("cc")) if address not in exclude]
 
 
 @router.get("/tickets/{ticket_id}")
@@ -696,10 +488,6 @@ def detail(ticket_id: int, user=Depends(actor)):
     exclude = user["email"] if org is not None else recipient
     return {"ticket": result, "messages": messages, "recipient": recipient,
             "cc": customer_cc(articles, ticket_id, exclude, portal=org is not None)}
-
-
-class Phase(Input):
-    phase: str = Field(pattern="^(unanswered|classified|automatic|forwarded|working|replied|resolved)$")
 
 
 @router.put("/tickets/{ticket_id}/phase", dependencies=[*write, Depends(service)])
@@ -799,6 +587,8 @@ def reply(ticket_id: int, payload: Reply, user=Depends(actor)):
             raise HTTPException(409, "CC list changed. Refresh and verify recipients.")
     elif payload.recipient is not None or payload.cc:
         raise HTTPException(422, "Recipient only applies to service email replies.")
+    if payload.attachments:
+        message["attachments"] = ticket_files(payload.attachments)
     api.call("ticket_articles", "POST", {"ticket_id": ticket_id, **message})
     if org is not None and payload.cc:
         # A customer web article records the reply. A separate outbound email
@@ -810,6 +600,8 @@ def reply(ticket_id: int, payload: Reply, user=Depends(actor)):
                 "body": "Customer message via CSC Customer Portal:\n\n" + payload.body}
         if len(recipients) > 1:
             copy["cc"] = ", ".join(recipients[1:])
+        if payload.attachments:
+            copy["attachments"] = message["attachments"]
         try:
             api.call("ticket_articles", "POST", copy)
         except HTTPException:

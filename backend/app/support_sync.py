@@ -24,7 +24,7 @@ class SyncSettings(Input):
     rotate: bool = False
 
 
-def sync_status(admin=False):
+def sync_status(admin=False, *, cursor=True):
     with db.connect() as conn:
         row = conn.execute(
             """SELECT enabled, revision, refresh_seconds, hook_enabled, hook_generation,
@@ -35,8 +35,8 @@ def sync_status(admin=False):
         enabled = row["hook_enabled"] and row["enabled"]
         events = conn.execute(
             """SELECT id, received_at FROM support_hook_events WHERE generation=%s
-               ORDER BY id DESC LIMIT 10""", (row["hook_generation"],)
-        ).fetchall() if admin or enabled else []
+               ORDER BY id DESC LIMIT %s""", (row["hook_generation"], 10 if admin else 1)
+        ).fetchall() if admin or (cursor and enabled) else []
         result = {"seconds": row["refresh_seconds"] if admin or row["enabled"] else 0,
                   "enabled": enabled, "cursor": events[0]["id"] if events else 0}
         if admin:
@@ -47,7 +47,7 @@ def sync_status(admin=False):
 
 @router.get(BASE)
 def status(user=Depends(actor)):
-    result = sync_status()
+    result = sync_status(cursor=user["role"] == "service")
     if user["role"] != "service":
         # No global event metadata across customer boundaries.
         return {"seconds": result["seconds"], "enabled": False, "cursor": 0}

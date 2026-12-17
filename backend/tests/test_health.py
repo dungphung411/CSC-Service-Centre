@@ -51,3 +51,26 @@ def test_dev_origin_policy(monkeypatch, origin, allow_lan, accepted):
     else:
         with pytest.raises(RuntimeError, match="Set CSC_APP_ORIGIN"), TestClient(main.app):
             pass
+
+
+@pytest.mark.parametrize("override", [
+    {}, {"CSC_DB_NAME": "csc"}, {"CSC_DB_USER": "csc"}, {"CSC_DB_PASSWORD": ""},
+    {"CSC_REDIS_URL": "redis://dev:6379/0"}, {"CSC_APP_ORIGIN": "http://localhost"},
+])
+def test_beta_startup(monkeypatch, override):
+    settings = dict(CSC_ENV="beta", CSC_APP_ORIGIN="https://portal.example.test",
+                    CSC_DB_NAME="csc_prod", CSC_DB_USER="csc_prod", CSC_DB_HOST="db.test",
+                    CSC_DB_PASSWORD="fixture", CSC_REDIS_URL="rediss://beta:fixture@cache.test/0")
+    for key, value in (settings | override).items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.delenv("CSC_DEV_ALLOW_LAN_HTTP", raising=False)
+    initialized = []
+    monkeypatch.setattr(main, "initialize_workspace", lambda: initialized.append(True))
+    if override:
+        with pytest.raises(RuntimeError), TestClient(main.app):
+            pass
+        assert not initialized
+    else:
+        with TestClient(main.app) as client:
+            assert client.get("/api/v1/info").json()["mode"] == "beta"
+        assert initialized == [True]

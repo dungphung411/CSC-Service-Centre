@@ -1,4 +1,4 @@
-# Only for the Windows source workflow. Layer over docker-compose.yml.
+# Only for the Windows source workflow. Layer over docker-compose.dev.yml.
 services:
   postgres:
     ports:

@@ -7,36 +7,11 @@ import { href, routes } from './navigation.ts'
 import { Sidebar } from './sidebar.tsx'
 import { WorkspaceMonitoring } from './workspace-monitoring.tsx'
 import { WorkspaceOverview } from './workspace-overview.tsx'
-import { SupportSettings, TicketBell, TicketCenter } from './workspace-support.tsx'
+import { WorkspaceError, workspaceApi, workspaceError, type Role, type WorkspaceUser } from './workspace-api.ts'
+import { SupportSettings } from './features/support/settings.tsx'
+import { TicketBell } from './features/support/bell.tsx'
+import { TicketCenter } from './workspace-support.tsx'
 import { Badge, Empty, Heading, Panel } from './ui.tsx'
-
-export type Role = 'service' | 'customer'
-export interface WorkspaceUser { email: string; role: Role; tenant: string | null }
-
-export class WorkspaceError extends Error {
-  status: number
-  constructor(status: number, message: string) {
-    super(message)
-    this.status = status
-  }
-}
-
-export async function workspaceApi<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch('/api/v1/workspace' + path, {
-    ...options, credentials: 'same-origin', cache: 'no-store',
-    headers: { 'Content-Type': 'application/json', 'X-CSC-Request': 'workspace' },
-  })
-  if (!response.ok) {
-    const result = await response.json().catch(() => null)
-    throw new WorkspaceError(response.status, typeof result?.detail === 'string' ? result.detail : 'Workspace API request failed.')
-  }
-  if (response.status === 204) return undefined as T
-  return response.json()
-}
-
-export function workspaceError(error: unknown) {
-  return error instanceof WorkspaceError ? error.message : 'Could not reach the workspace API.'
-}
 
 function currentRole(): Role {
   return location.hash === '#/login/customer' ? 'customer' : 'service'

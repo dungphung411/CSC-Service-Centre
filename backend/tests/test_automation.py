@@ -14,7 +14,7 @@ def test_worker_creates_private_note_and_deduplicates():
     api = Mock()
     api.call.return_value = PRIVATE
     conn = MagicMock()
-    auto.create_private(conn, ROW, (api, 2, 3), ["server", 2, 3])
+    auto.create_private(conn, ROW, (api, 2, 3), ["server", 2, 3], 1)
     body = api.call.call_args_list[0].args[2]
     assert body["customer_id"] == 3 and body["organization_id"] is None
     assert body["article"]["type"] == "note" and body["article"]["internal"]
@@ -22,7 +22,7 @@ def test_worker_creates_private_note_and_deduplicates():
     assert api.call.call_args.args[0] == "tags/add"
     conn.execute.return_value.fetchone.return_value = None
     api.call.reset_mock()
-    auto.create_private(conn, ROW, (api, 2, 3), ["server", 2, 3])
+    auto.create_private(conn, ROW, (api, 2, 3), ["server", 2, 3], 1)
     api.call.assert_not_called()
 
 
@@ -46,24 +46,25 @@ def test_recovery_only_touches_verified_internal_ticket(close):
     conn = MagicMock()
     conn.execute.return_value.fetchone.return_value = {"ready": False}
     policy = auto.Policy(close=close)
-    auto.recover(conn, ROW, (api, 2, 3), policy)
+    auto.recover(conn, ROW, (api, 2, 3), policy, 1)
     api.call.assert_not_called()
     conn.execute.return_value.fetchone.return_value = {"ready": True}
-    auto.recover(conn, ROW, (api, 2, 3), policy)
+    auto.recover(conn, ROW, (api, 2, 3), policy, 1)
     path, method, body = api.call.call_args.args
     assert path == "tickets/51" and method == "PUT"
     assert body["article"]["internal"] and body["article"]["type"] == "note"
     assert (body.get("state") == "closed") == close
     api.call.reset_mock()
     api.call.return_value = dict(PRIVATE, organization_id=42)
-    auto.recover(conn, ROW, (api, 2, 3), policy)
+    auto.recover(conn, ROW, (api, 2, 3), policy, 1)
     api.call.assert_called_once_with("tickets/51")
 
 
 def test_sync_requires_recovery_evidence_and_skips_suppressed(monkeypatch):
     conn = MagicMock()
     conn.execute.return_value.fetchall.return_value = [dict(ROW, binding=None, trigger_ref="42", recovery_at=None)]
-    rule = {"policy": {"enabled": True}, "tenant": "test", "source": ["host", "1"], "destination": None}
+    rule = {"policy": {"enabled": True}, "tenant": "test", "source": ["host", "1"],
+            "destination": None, "revision": 1}
     monkeypatch.setattr(auto, "configured", lambda *a: Mock(endpoint="host", group_id="1"))
     recover = Mock()
     monkeypatch.setattr(auto, "recover", recover)
@@ -77,3 +78,26 @@ def test_sync_requires_recovery_evidence_and_skips_suppressed(monkeypatch):
     recover.assert_not_called()
     auto.sync(conn, rule)
     recover.assert_called_once()
+
+
+@pytest.mark.parametrize("response", [dict(PRIVATE, title="[CSC-INTERNAL] INC-70 · Disk"),
+                                      dict(PRIVATE, organization_id=10), {}, None])
+def test_unverified_creation_is_never_linked(response):
+    conn, api = MagicMock(), Mock()
+    api.call.return_value = response
+    with pytest.raises(ValueError):
+        auto.create_private(conn, ROW, (api, 2, 3), ["server", 2, 3], 1)
+    assert conn.execute.call_count == 1
+    assert "Verify creation" in conn.execute.call_args.args[0]
+    assert "r.revision" in conn.execute.call_args.args[0]
+    assert api.call.call_count == 1
+
+
+def test_ambiguous_post_is_not_retried():
+    conn, api = MagicMock(), Mock()
+    conn.execute.return_value.fetchone.side_effect = [{"id": 7}, None]
+    api.call.side_effect = HTTPException(504, "Unknown outcome")
+    with pytest.raises(HTTPException):
+        auto.create_private(conn, ROW, (api, 2, 3), ["server", 2, 3], 1)
+    auto.create_private(conn, ROW, (api, 2, 3), ["server", 2, 3], 1)
+    assert api.call.call_count == 1

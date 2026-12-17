@@ -256,3 +256,20 @@ Use Settings → Automation as an existing CSC support administrator. The defaul
 - Incident recovery needs a positive recovery event ID and no active problem for the same trigger. CSC waits 15 minutes by default. Internal ticket updates require ticket automation and the original destination. Closing is optional and off by default. Customer tickets are never updated by the worker.
 - Notify customer opens a separate blank email form. Select the requester, review the customer, product, subject, body and attachments and confirm. The public ticket is linked separately. Do not copy private logs. If linking fails, use the existing ticket ID and do not resend.
 - Verify creation in Zammad means a write outcome was uncertain. Search for the exact [CSC-INTERNAL] INC- prefix and incident number before taking action. CSC does not retry uncertain sends. Check monitoring tag or Check recovery note means the corresponding update needs manual review. To stop future runs disable automation and save. An in-progress run can finish.
+
+## Quy tắc phát triển module beta
+
+- Trước khi sửa, tìm tính năng tương tự, xác định module sở hữu và component, hook, API client có thể dùng lại. Ghi tác động đến DB, API, số request, quyền, tenant và test dự kiến.
+- Khi file vượt khoảng 500 dòng, rà soát trách nhiệm. Trên 800 dòng, đánh giá tách theo nghiệp vụ. Đây là ngưỡng cảnh báo. Tránh tách cơ học, sao chép component để đổi props, lặp logic hoặc gom mọi thứ vào utils.
+- Ưu tiên dependency sẵn có. Nêu lợi ích, chi phí bundle và phương án gỡ trước khi thêm thư viện. Tách tải phần nặng. Giới hạn song song và phân trang. Hủy GET lỗi thời, kiểm tra polling, không retry mù thao tác ghi. Xác thực quyền và phạm vi trước cache.
+- Khi nhiều người hoặc agent cùng làm, chốt người phụ trách từng đường dẫn, hợp đồng API và thứ tự tích hợp trước khi sửa. Một người chịu trách nhiệm mỗi file dùng chung, lockfile và migration. Kiểm tra git status, giữ diff của người khác, báo xung đột và bàn giao kèm test.
+- Sau khi sửa, chạy typecheck, lint, test liên quan, production build và hồi quy cả hai vai trò. Kiểm tra cả demo khi sửa code chung. Ghi số đo có căn cứ, cập nhật tài liệu và ghi rõ giới hạn kiểm thử.
+
+Khi giao việc Support, chọn dashboard, composer, timeline, bell hoặc settings trong frontend/src/features/support. Chủ module giữ workspace-support.tsx và hợp đồng API. Khi sửa backend, chọn support_models, support_metrics hoặc support_mail theo trách nhiệm. Đọc docs/ARCHITECTURE.md và docs/PERFORMANCE.md trước khi đổi điểm tích hợp.
+
+## Đính kèm khi trả lời trên CSC
+
+- **Reply** của CSC tạo email gửi requester cùng các địa chỉ CC đã chọn. **Internal note** tạo ghi chú riêng không có To hoặc CC. Chọn đúng kênh rồi kéo thả hoặc bấm Attach File. Hai kênh giữ file nháp riêng trong bộ nhớ tab khi đang mở ticket.
+- Customer gửi phản hồi web. Khi chọn CC, Zammad nhận thêm article email cho người được chọn, bao gồm các file của phản hồi đó. Nếu gửi bản sao lỗi, kiểm tra article đã tạo trước khi xử lý lại.
+- Hỗ trợ PNG, JPG, JPEG, GIF, WebP, PDF, TXT, CSV, LOG, ZIP, DOCX, XLSX, PPTX. Văn bản dùng UTF-8. Tối đa 5 file và tổng 10 MiB đã giải mã. Kiểm tra định dạng cơ bản không thay thế quét mã độc.
+- Trên staging, dùng hộp thư thử để kiểm tra email nhận đủ file và Internal note không kích hoạt trigger gửi khách. Xác minh file theo từng article trên Zammad, tải lại qua CSC và thử bằng khách khác. Backup của Zammad cần bao gồm kho file thực tế.

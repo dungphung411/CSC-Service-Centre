@@ -1,14 +1,13 @@
 import argparse
-import os
 import re
 from getpass import getpass
 
+from .runtime import runtime_mode
 from .workspace_db import connect, hash_password, initialize, initialize_support_admin
 
 
 def main():
-    if os.getenv("CSC_ENV", "development") != "development":
-        raise SystemExit("User management requires CSC_ENV=development.")
+    runtime_mode()
 
     parser = argparse.ArgumentParser(description="Manage CSC workspace accounts")
     commands = parser.add_subparsers(dest="command", required=True)

@@ -11,6 +11,7 @@ from fastapi import FastAPI, Response, status
 from pydantic import BaseModel
 from redis import Redis
 
+from .runtime import runtime_mode
 from .workspace_api import app_origin, router as workspace_router
 from .support import router as support_router
 from . import automation
@@ -31,7 +32,7 @@ class Health(BaseModel):
 class ApplicationInfo(BaseModel):
     name: str = "CSC Service Center"
     version: str = "0.1.0"
-    mode: Literal["development"] = "development"
+    mode: Literal["development", "beta"]
 
 
 def allows_http_origin(hostname: str) -> bool:
@@ -48,8 +49,7 @@ def allows_http_origin(hostname: str) -> bool:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    if os.getenv("CSC_ENV", "development") != "development":
-        raise RuntimeError("CSC workspace currently requires CSC_ENV=development.")
+    runtime_mode()
     origin = app_origin()
     parsed = urlsplit(origin)
     if (not parsed.hostname or origin != parsed.scheme + "://" + parsed.netloc
@@ -135,4 +135,4 @@ def ready(response: Response) -> Health:
 
 @app.get("/api/v1/info")
 def info() -> ApplicationInfo:
-    return ApplicationInfo()
+    return ApplicationInfo(mode=runtime_mode())

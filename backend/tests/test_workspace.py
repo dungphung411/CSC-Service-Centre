@@ -80,49 +80,11 @@ def test_customer_cannot_configure_or_view_another_tenant(workspace_client):
         main.app.dependency_overrides.pop(workspace_api.actor)
 
 
-def test_target_and_host_group_are_checked(monkeypatch):
-    url = "https://zabbix.example.test/api_jsonrpc.php"
-    monkeypatch.setenv("CSC_ZABBIX_ALLOWED_URL", url)
-    monkeypatch.setenv("CSC_ZABBIX_TENANT_SLUG", "own-tenant")
-    monkeypatch.setenv("CSC_ZABBIX_GROUP_ID", "17")
-    monkeypatch.delenv("CSC_ZABBIX_TARGETS", raising=False)
-    monkeypatch.setenv("CSC_ZABBIX_API_TOKEN", "fixture-token")
-    assert zabbix.verify_target("own-tenant", url, "17").endpoint == url
-    with pytest.raises(HTTPException) as error:
-        zabbix.verify_target("own-tenant", url, "18")
-    assert error.value.status_code == 403
-    with pytest.raises(HTTPException) as error:
-        zabbix.verify_target("own-tenant", "http://127.0.0.1/api_jsonrpc.php", "17")
-    assert error.value.status_code == 400
-
-
 def test_history_rejects_item_outside_selected_host(monkeypatch):
     monkeypatch.setattr(zabbix, "list_items", lambda *_: [])
     with pytest.raises(HTTPException) as error:
         zabbix.item_history(zabbix.Target("https://zabbix.test/api_jsonrpc.php", "17", "fixture"), "20", "30", 1)
     assert error.value.status_code == 404
-
-
-def test_multiple_targets_use_their_assigned_tokens(monkeypatch):
-    url = "https://zabbix.example.test/api_jsonrpc.php"
-    targets = {
-        "customer-a": {"url": url, "group_id": "17", "token_key": "key-a"},
-        "customer-b": {"url": url, "group_id": "42", "token_key": "key-b"},
-    }
-    import json
-
-    monkeypatch.setenv("CSC_ZABBIX_TARGETS", json.dumps(targets))
-    monkeypatch.setenv("CSC_ZABBIX_TOKENS", '{"key-a":"token-a","key-b":"token-b"}')
-    assert zabbix.verify_target("customer-a", url, "17").token == "token-a"
-    assert zabbix.verify_target("customer-b", url, "42").token == "token-b"
-    with pytest.raises(HTTPException) as error:
-        zabbix.verify_target("customer-a", url, "42")
-    assert error.value.status_code == 403
-    targets["customer-b"]["group_id"] = "17"
-    monkeypatch.setenv("CSC_ZABBIX_TARGETS", json.dumps(targets))
-    with pytest.raises(HTTPException) as error:
-        zabbix.verify_target("customer-a", url, "17")
-    assert error.value.status_code == 503
 
 
 def test_cluster_dashboard_counts_unique_scoped_hosts(monkeypatch):
@@ -138,3 +100,25 @@ def test_cluster_dashboard_counts_unique_scoped_hosts(monkeypatch):
 
     monkeypatch.setattr(zabbix, "records", items)
     assert workspace_api.clusters("pilot", {}) == ["2"]
+
+
+def test_missing_stored_token_requires_settings(monkeypatch):
+    monkeypatch.setenv("CSC_ZABBIX_API_TOKEN", "ignored")
+    row = dict(endpoint="https://10.0.0.1/api_jsonrpc.php", group_id="17", encrypted_token=None)
+    with pytest.raises(HTTPException, match="Settings") as exc:
+        workspace_api.stored_target("customer-a", row)
+    assert exc.value.status_code == 503
+
+
+def test_saved_token_bound_to_customer_group_and_endpoint(tmp_path, monkeypatch):
+    monkeypatch.setenv("CSC_KEY_DIR", str(tmp_path))
+    url = "https://10.0.0.1/api_jsonrpc.php"
+    encrypted = workspace_api.connection_keys.protect("customer-a", url, "17", "fixture")
+    row = dict(endpoint=url, group_id="17", encrypted_token=encrypted)
+    assert workspace_api.stored_target("customer-a", row).token == "fixture"
+    for tenant, changes in [
+        ("customer-b", {}), ("customer-a", {"group_id": "18"}),
+        ("customer-a", {"endpoint": "https://10.0.0.2/api_jsonrpc.php"}),
+    ]:
+        with pytest.raises(HTTPException, match="credentials"):
+            workspace_api.stored_target(tenant, row | changes)

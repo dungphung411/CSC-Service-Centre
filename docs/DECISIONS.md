@@ -33,3 +33,23 @@ Customers · 14/12/2026. Tạo tài khoản CSC Service đầu tiên qua CLI. Nh
 ## 2026-12-16 · Zammad manual mapping
 
 Keep one active endpoint and the existing JSONB map. The API checks unique organization values, tenant keys, revision and endpoint under a transaction lock. Database uniqueness constraints per connection remain deferred. Endpoint replacement clears old grants on confirmed save and retains audit history. PostgreSQL stores Zammad administration rights. A sole Service account is granted initial access. Multiple existing Service accounts must agree on the first administrator in Settings → User. Subsequent grants and revocations require an administrator. Catalog reads stop at an empty page or report an error after 100 nonempty pages. No synchronization with Zammad customer records.
+
+## 2026-12-17 · Phạm vi tối ưu beta
+
+- Gom tối đa bốn nhóm theo trang. Hai luồng mỗi batch và tối đa bốn lượt xử lý nhóm mỗi tiến trình. Mỗi batch chỉ đọc danh mục trạng thái một lần. Giữ các phép đếm riêng vì một trang ticket không đại diện cho toàn bộ hàng đợi.
+- Chưa cache kết quả tích hợp trong Redis. Việc đổi quyền trực tiếp trên Zammad có thể làm kết quả cũ lộ sai phạm vi. Nếu có dữ liệu tải chứng minh nhu cầu, thử thống kê service TTL 15 giây trước. Khóa phải chứa tenant, phiên bản kết nối và mapping, quyền, tổ chức, bộ lọc, trang và cursor webhook. Kiểm tra quyền trước cache, đổi phiên bản khi ghi hoặc nhận webhook, khóa ngắn chống nhiều lượt nạp đồng thời. Không lưu token, thư hay file. Khi Redis lỗi, giới hạn tải và đọc từ nguồn.
+- Một lần POST Zammad có thể thành công dù client timeout. Ghi trạng thái Verify creation in Zammad trước POST. Nếu kết quả thiếu bằng chứng, đối soát thủ công theo INC-ID, nhóm và requester. Không đặt lại Pending trước khi xác minh. Không cam kết exactly-once giữa PostgreSQL và Zammad. Giữ group, không gán owner, không gửi thư khách từ worker.
+- Duy trì worker cùng API và khóa advisory hiện tại. Chưa cần hàng đợi phân tán. Chưa thêm pool, migration framework hay index khi chưa có truy vấn đo trên DB cô lập. Với thay đổi schema tiếp theo, dùng migration đánh số có khóa triển khai, thử trên bản sao, mở rộng schema trước khi chuyển ứng dụng rồi thu hẹp ở phiên bản sau.
+
+### 2026-12-17 · Reply và tệp đính kèm
+
+Giữ payload JSON của Create Ticket. Nginx giới hạn 15 MiB để chứa 10 MiB sau giải mã, không buffer upload hoặc download file qua proxy tương ứng. Không tự retry POST. Khi mất xác nhận, yêu cầu kiểm tra trước khi gửi lại. Không có cam kết chống trùng tuyệt đối khi gửi thủ công hoặc từ nhiều tab. Giới hạn phản hồi binary 10 MiB tách biệt giới hạn JSON 4 triệu byte.
+
+
+## 2026-12-17 | Internal beta containers
+
+Keep local and bundled development unchanged. Use CSC_PROD_* inputs and a guarded beta mode for API and account CLI. Require HTTPS and named Redis credentials. Dedicated instances and role isolation must be enforced by operators. Full production mode remains blocked.
+
+## 2026-12-17 | Default beta deployment
+
+Keep existing project names for volume continuity. Beta uses the default file with .env.prod. Dev requires explicit -f docker-compose.dev.yml. Remove pilot origin and environment-based monitoring secrets. Require Settings for encrypted tenant credentials and preserve private IPv4 restrictions.

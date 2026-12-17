@@ -3,7 +3,7 @@ import { ArrowRight, Headset, RefreshCw, Server, Waves, Network, Pencil, Trash2,
 import { useEffect, useState } from 'react'
 import { href } from './navigation.ts'
 import { Back, Badge, Empty, Heading, Kpi, Panel, Table } from './ui.tsx'
-import { WorkspaceError, workspaceApi, workspaceError } from './workspace.tsx'
+import { WorkspaceError, workspaceApi, workspaceError } from './workspace-api.ts'
 import { LiveInventory, type Host } from './workspace-monitoring.tsx'
 import type { WorkspaceTenant } from './workspace-overview.tsx'
 

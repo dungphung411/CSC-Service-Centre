@@ -1,8 +1,7 @@
 import { useContext } from 'react'
 import { PreferencesContext } from './preferences.ts'
-import * as echarts from 'echarts/core'
+import { echarts } from './chart-engine.ts'
 import { useEffect, useRef } from 'react'
-import './charts.tsx'
 
 export function MonitoringHistoryChart({ name, units, points }: {
   name: string; units: string; points: { clock: number; value: number }[]

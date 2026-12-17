@@ -4,7 +4,7 @@ import { ArrowRight, Building2, Headset, Plus, Radio, Server } from 'lucide-reac
 import { useEffect, useState, type FormEvent } from 'react'
 import { href } from './navigation.ts'
 import { Empty, Heading, Kpi, Panel } from './ui.tsx'
-import { WorkspaceError, workspaceApi, workspaceError } from './workspace.tsx'
+import { WorkspaceError, workspaceApi, workspaceError } from './workspace-api.ts'
 
 export interface WorkspaceTenant { hasLogo?:boolean; slug: string; name: string; endpoint: string | null; groupId: string | null }
 

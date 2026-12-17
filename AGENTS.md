@@ -276,3 +276,11 @@ Frontend: strict TypeScript, lint, typecheck, unit tests and production build. B
 Compose: reproducible development profile, explicit pinned compatible image versions, named volumes, internal networks, health checks, startup readiness, documented migration/seed procedure, configurable host ports. Do not expose DB/Redis publicly. Document exact local commands after scaffolding, e.g. `docker compose config`, `docker compose up -d --build`, `docker compose ps`, `docker compose logs`; frontend build and tests, backend tests, and stop command. Never run `down -v` or wipe volumes without permission. Production profile must use real auth, TLS, secrets, backups and restricted networking. Verify licensing of dependencies and upstream engines before commercial packaging.
 
 A feature is done only when the requested behavior works, checks actually pass, limitations are visible, and documentation/build log is current. At handoff report files changed, startup instructions, tests/results, demo vs real status, unresolved blockers and next suggested phase. No unsolicited commits/pushes. Do not call the product production-ready without owner acceptance and operational evidence.
+
+## Quy tắc phát triển module beta
+
+- Trước khi sửa, tìm tính năng tương tự, xác định module sở hữu và component, hook, API client có thể dùng lại. Ghi tác động đến DB, API, số request, quyền, tenant và test dự kiến.
+- Khi file vượt khoảng 500 dòng, rà soát trách nhiệm. Trên 800 dòng, đánh giá tách theo nghiệp vụ. Đây là ngưỡng cảnh báo. Tránh tách cơ học, sao chép component để đổi props, lặp logic hoặc gom mọi thứ vào utils.
+- Ưu tiên dependency sẵn có. Nêu lợi ích, chi phí bundle và phương án gỡ trước khi thêm thư viện. Tách tải phần nặng. Giới hạn song song và phân trang. Hủy GET lỗi thời, kiểm tra polling, không retry mù thao tác ghi. Xác thực quyền và phạm vi trước cache.
+- Khi nhiều người hoặc agent cùng làm, chốt người phụ trách từng đường dẫn, hợp đồng API và thứ tự tích hợp trước khi sửa. Một người chịu trách nhiệm mỗi file dùng chung, lockfile và migration. Kiểm tra git status, giữ diff của người khác, báo xung đột và bàn giao kèm test.
+- Sau khi sửa, chạy typecheck, lint, test liên quan, production build và hồi quy cả hai vai trò. Kiểm tra cả demo khi sửa code chung. Ghi số đo có căn cứ, cập nhật tài liệu và ghi rõ giới hạn kiểm thử.

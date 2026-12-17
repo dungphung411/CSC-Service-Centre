@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Activity, ArrowRight, CheckCircle2, CircleAlert, Plus, RefreshCw, UserPlus, Link2, Zap } from 'lucide-react'
 import { Badge, Empty, Heading, Panel, Table } from './ui.tsx'
-import { workspaceApi, WorkspaceError, workspaceError } from './workspace.tsx'
+import { workspaceApi, WorkspaceError, workspaceError } from './workspace-api.ts'
 
 type Tenant = {slug:string; name:string; endpoint?:string}
 type Account = {email:string; role:string; tenant:string|null; support_admin:boolean}

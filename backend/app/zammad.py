@@ -55,8 +55,11 @@ class Zammad:
                 raise HTTPException(502, "Authentication failed." if response.status == 401 else "Permission denied. Check group access.")
             if not 200 <= response.status < 300:
                 raise HTTPException(502, f"Zammad returned HTTP {response.status}. Check server settings.")
-            data = response.read(4_000_001)
-            if len(data) > 4_000_000:
+            limit = 10 * 1024 * 1024 if binary else 4_000_000
+            data = response.read(limit + 1)
+            if len(data) > limit:
+                if binary:
+                    raise HTTPException(502, "Zammad attachment exceeds the 10 MB download limit.")
                 raise ValueError
             return data if binary else json.loads(data)
         except TimeoutError:

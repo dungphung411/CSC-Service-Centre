@@ -1,11 +1,7 @@
-import * as echarts from 'echarts/core'
-import { LineChart } from 'echarts/charts'
-import { GridComponent, TooltipComponent } from 'echarts/components'
-import { CanvasRenderer } from 'echarts/renderers'
+import { echarts } from './chart-engine.ts'
 import { useEffect, useRef } from 'react'
 import { trend } from './demo.ts'
 
-echarts.use([LineChart, GridComponent, TooltipComponent, CanvasRenderer])
 
 export function TrendChart({ range, theme }: { range: keyof typeof trend; theme: 'light' | 'dark' }) {
   const container = useRef<HTMLDivElement>(null)

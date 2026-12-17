@@ -1,6 +1,7 @@
-name: csc-service-center
+name: csc-service-center-prod
 services:
   web:
+    restart: unless-stopped
     build: ./frontend
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health/ready"]
@@ -8,73 +9,34 @@ services:
       timeout: 5s
       retries: 5
     ports:
-      - "${CSC_WEB_BIND_HOST:-127.0.0.1}:${CSC_WEB_PORT:-5173}:8080"
+      - "${CSC_PROD_WEB_BIND_HOST:-127.0.0.1}:${CSC_PROD_WEB_PORT:-5173}:8080"
     depends_on:
       api:
         condition: service_healthy
     networks: [edge]
   api:
+    restart: unless-stopped
     build: ./backend
     volumes:
       - connection-keys:/app/keys
     ports:
-      - "127.0.0.1:${CSC_API_PORT:-8000}:8000"
+      - "127.0.0.1:${CSC_PROD_API_PORT:-8000}:8000"
     environment:
-      CSC_ENV: development
-      CSC_APP_ORIGIN: ${CSC_APP_ORIGIN:-}
-      CSC_DEV_ALLOW_LAN_HTTP: ${CSC_DEV_ALLOW_LAN_HTTP:-0}
-      CSC_ZABBIX_TARGETS: ${CSC_ZABBIX_TARGETS:-}
-      CSC_ZABBIX_TOKENS: ${CSC_ZABBIX_TOKENS:-}
-      CSC_PILOT_ORIGIN: ${CSC_PILOT_ORIGIN:-}
-      CSC_ZABBIX_ALLOWED_URL: ${CSC_ZABBIX_ALLOWED_URL:-}
-      CSC_ZABBIX_ALLOW_HTTP: ${CSC_ZABBIX_ALLOW_HTTP:-0}
-      CSC_ZABBIX_API_TOKEN: ${CSC_ZABBIX_API_TOKEN:-}
-      CSC_ZABBIX_TENANT_SLUG: ${CSC_ZABBIX_TENANT_SLUG:-}
-      CSC_ZABBIX_GROUP_ID: ${CSC_ZABBIX_GROUP_ID:-}
-      CSC_DB_HOST: postgres
-      CSC_DB_PASSWORD: ${CSC_DB_PASSWORD:?Set CSC_DB_PASSWORD in .env}
-      CSC_REDIS_URL: redis://redis:6379/0
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+      CSC_ENV: beta
+      CSC_APP_ORIGIN: ${CSC_PROD_APP_ORIGIN:?Set HTTPS origin in .env.prod}
+      CSC_DB_HOST: ${CSC_PROD_DB_HOST:?Set external PostgreSQL host}
+      CSC_DB_PORT: "${CSC_PROD_DB_PORT:-5432}"
+      CSC_DB_NAME: ${CSC_PROD_DB_NAME:?Set dedicated database}
+      CSC_DB_USER: ${CSC_PROD_DB_USER:?Set dedicated database role}
+      CSC_DB_PASSWORD: ${CSC_PROD_DB_PASSWORD:?Set database password}
+      CSC_REDIS_URL: ${CSC_PROD_REDIS_URL:?Set dedicated Redis URL}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
       interval: 10s
       timeout: 5s
       retries: 5
-    networks: [edge, data]
-  postgres:
-    image: postgres:17.12-bookworm
-    environment:
-      POSTGRES_DB: csc
-      POSTGRES_USER: csc
-      POSTGRES_PASSWORD: ${CSC_DB_PASSWORD:?Set CSC_DB_PASSWORD in .env}
-    volumes:
-      - postgres-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD", "pg_isready", "-U", "csc", "-d", "csc"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-    networks: [data]
-  redis:
-    image: redis:7.2.17-bookworm
-    command: ["redis-server", "--appendonly", "yes"]
-    volumes:
-      - redis-data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-    networks: [data]
+    networks: [edge]
 networks:
   edge:
-  data:
-    internal: true
 volumes:
   connection-keys:
-  postgres-data:
-  redis-data:

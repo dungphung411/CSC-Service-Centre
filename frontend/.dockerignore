@@ -5,3 +5,8 @@ test-results
 .env
 .env.*
 *.log
+coverage
+.vite
+*.tsbuildinfo
+*.key
+*.pem

@@ -81,21 +81,24 @@ def internal_payload(row, group, uid):
                                        f"Severity {row['severity']} · {row['title']}", internal=True)}
 
 
-def private_ticket(ticket, group, uid):
-    return (isinstance(ticket, dict) and type(ticket.get("id")) is int and ticket["group_id"] == group
-            and ticket["customer_id"] == uid and ticket["organization_id"] is None
-            and str(ticket.get("title")).startswith("[CSC-INTERNAL]"))
+def private_ticket(ticket, group, uid, incident_id):
+    return (isinstance(ticket, dict) and type(ticket.get("id")) is int and ticket["id"] > 0
+            and ticket.get("group_id") == group and ticket.get("customer_id") == uid
+            and "organization_id" in ticket and ticket["organization_id"] is None
+            and str(ticket.get("title")).startswith(f"[CSC-INTERNAL] INC-{incident_id} "))
 
 
-def create_private(conn, row, dest, binding):
+def create_private(conn, row, dest, binding, rule_revision):
     api, group, uid = dest
     # Commit the claim before POST. A timeout may mean Zammad already created it.
     if not conn.execute("""UPDATE workspace_incidents SET auto_state='Verify creation in Zammad'
-        WHERE id=%s AND auto_state='Pending' AND status!='Resolved' RETURNING id""",
-                        (row["id"],)).fetchone():
+        WHERE id=%s AND auto_state='Pending' AND status!='Resolved' AND internal_ticket IS NULL
+        AND revision=%s AND EXISTS (SELECT 1 FROM incident_rules r
+            WHERE r.tenant=workspace_incidents.tenant AND r.revision=%s AND r.policy->>'enabled'='true')
+        RETURNING id""", (row["id"], row["revision"], rule_revision)).fetchone():
         return
     ticket = api.call("tickets", "POST", internal_payload(row, group, uid))
-    if not private_ticket(ticket, group, uid):
+    if not private_ticket(ticket, group, uid, row["id"]):
         raise ValueError("Unexpected internal ticket")
     conn.execute("""UPDATE workspace_incidents SET internal_ticket=%s,binding=%s,auto_state='Internal',
         revision=revision+1,history=history || %s WHERE id=%s""",
@@ -106,7 +109,7 @@ def create_private(conn, row, dest, binding):
         conn.execute("UPDATE workspace_incidents SET auto_state='Check monitoring tag' WHERE id=%s", (row["id"],))
 
 
-def recover(conn, row, dest, policy):
+def recover(conn, row, dest, policy, rule_revision):
     marked = conn.execute("""UPDATE workspace_incidents SET recovery_at=COALESCE(recovery_at,now())
         WHERE id=%s AND status!='Resolved'
         RETURNING recovery_at <= now() - make_interval(mins => %s) AS ready""",
@@ -119,15 +122,16 @@ def recover(conn, row, dest, policy):
         updated_at=now(),history=history || %s,
         auto_state=CASE WHEN auto_state='Verify creation in Zammad' THEN auto_state
         WHEN internal_ticket IS NULL THEN 'Recovered' ELSE 'Check recovery note' END
-        WHERE id=%s AND status!='Resolved' AND revision=%s RETURNING id""",
-        (history(note, "Resolved"), row["id"], row["revision"])).fetchone():
+        WHERE id=%s AND status!='Resolved' AND revision=%s AND EXISTS (SELECT 1 FROM incident_rules r
+            WHERE r.tenant=workspace_incidents.tenant AND r.revision=%s AND r.policy->>'enabled'='true')
+        RETURNING id""",
+        (history(note, "Resolved"), row["id"], row["revision"], rule_revision)).fetchone():
         return
     if not tid or not dest:
         return
     api, group, uid = dest
     ticket = api.call(f"tickets/{tid}")
-    if (ticket.get("id") != tid or not private_ticket(ticket, group, uid)
-            or not ticket["title"].startswith(f"[CSC-INTERNAL] INC-{row['id']} ")):
+    if not private_ticket(ticket, group, uid, row["id"]) or ticket["id"] != tid:
         return
     body = {"article": support.article(note, internal=True)}
     if policy.close:
@@ -147,6 +151,9 @@ def sync(conn, rule):
     active = {}
     while True:
         page = zabbix.records(target, "problem.get", params)
+        if any(int(p["eventid"]) > int(params["eventid_till"]) for p in page
+               if "eventid_till" in params):
+            raise ValueError("Repeated Zabbix page")
         active.update({str(p["eventid"]): p for p in page})
         if len(page) < 500:
             break
@@ -190,14 +197,21 @@ def sync(conn, rule):
     for row in rows:
         event = row["event"]
         if event in recovered and row["trigger_ref"] not in busy:
-            recover(conn, row, dest if row["binding"] == rule["destination"] else None, policy)
+            try:
+                recover(conn, row, dest if row["binding"] == rule["destination"] else None,
+                        policy, rule["revision"])
+            except HTTPException as exc:
+                log.warning("Verify recovery for incident %s (HTTP %s)", row["id"], exc.status_code)
         else:
             if row["recovery_at"]:
                 conn.execute("UPDATE workspace_incidents SET recovery_at=NULL WHERE id=%s", (row["id"],))
             p = active.get(event)
             if (dest and row["auto_state"] == "Pending" and p and str(p.get("suppressed")) == "0"
                     and int(p["severity"]) >= policy.threshold):
-                create_private(conn, row, dest, rule["destination"])
+                try:
+                    create_private(conn, row, dest, rule["destination"], rule["revision"])
+                except (HTTPException, ValueError) as exc:
+                    log.warning("Verify internal ticket for incident %s (%s)", row["id"], type(exc).__name__)
     pending = conn.execute("""SELECT count(*) AS n FROM workspace_incidents WHERE tenant=%s
         AND auto_state IN ('Check recovery note','Verify creation in Zammad','Check monitoring tag')""",
         (tenant,)).fetchone()["n"]

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Clock3, RefreshCw, Webhook } from 'lucide-react'
 import { Panel } from './ui.tsx'
-import { workspaceApi, workspaceError, WorkspaceError } from './workspace.tsx'
+import { workspaceApi, workspaceError, WorkspaceError } from './workspace-api.ts'
 
 type Status = {seconds:number;enabled:boolean;cursor:number}
 type AdminSync = Status & {configured:boolean;revision:number;history?:{id:number;received_at:string}[]}
